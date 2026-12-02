@@ -21,6 +21,8 @@ Use `fieldkit-regression-debug` with an approved, redacted failing case. Record 
 
 Replay with pinned fixtures and compare the first stage where observations diverge. Verify a missing source, upstream timeout, invalid response, or state mismatch at its boundary before editing the prompt. Use `fieldkit-test-design` to add deterministic contract checks for parsing, allowed tool behavior, fallback, retry, and persisted state as relevant. Exercise the ordinary entry point as well as the isolated boundary. A replay verifies the stages it exercises. Mark live model quality or serving behavior unverified when no matched live observations are available.
 
+For evidence-backed answers, inspect what actually reached the model after revision selection, context budgeting, and serialization. Record the retained source identities and relevant spans or their approved fingerprints. When checking a response, verify which source revision supports each claim using the evidence admitted for that request. A citation can identify a real document while its relevant content is absent from the model input. At the ordinary entry point, use a deterministic model stand-in to test a supported answer and responses citing excluded evidence, a stale revision, or present evidence that does not support the claim. Verify the product's fallback when support is missing.
+
 For interfaces that stream unfinished results, use `fieldkit-interface-qa` to exercise completion, cancellation, retry, and recovery from an interrupted response. When data or tool scopes change, use `fieldkit-security-review` to inspect the authorization checks and trace redaction defensively.
 
 ## Interpret quality and operational cost

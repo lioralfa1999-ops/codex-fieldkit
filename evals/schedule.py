@@ -15,7 +15,7 @@ from compare import (VARIANTS, canonical, read_json as parse_json, validate_arti
 from prepare import CASES, manifest_digest, pack_from_commit, prepare_trial, snapshot
 
 
-GRADER_FILES = ("check.py", "prepare.py", "browser-check.mjs", "stream-check.mjs")
+GRADER_FILES = ("check.py", "prepare.py", "browser-check.mjs", "stream-check.mjs", "pipeline-check.py")
 CHECK_EXIT_CODES = {"pass": 0, "fail": 1, "blocked": 2}
 
 

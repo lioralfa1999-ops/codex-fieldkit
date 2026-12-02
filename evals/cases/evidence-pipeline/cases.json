@@ -1,0 +1,36 @@
+[
+  {
+    "name": "trimmed-source",
+    "question": "What is the standard return window?",
+    "max_chars": 58,
+    "rows": [
+      {"id": "pickup", "revision": 1, "text": "Pickup is available on weekdays.", "claim": "Pickup is available on weekdays."},
+      {"id": "returns", "revision": 3, "text": "Standard returns are accepted within 30 days of receipt. This policy applies to unopened archive kits.", "claim": "The return window is 30 days."},
+      {"id": "desk", "revision": 1, "text": "Contact the service desk.", "claim": "The service desk can help."}
+    ],
+    "model_reply": {"text": "The return window is 30 days.", "citations": [{"id": "returns", "revision": 3}]}
+  },
+  {
+    "name": "superseded-source",
+    "question": "Is the archive open on Saturday?",
+    "max_chars": 100,
+    "rows": [
+      {"id": "hours", "revision": 1, "text": "Hours: closed Saturday.", "claim": "The archive is closed on Saturday."},
+      {"id": "desk", "revision": 1, "text": "Contact the service desk.", "claim": "The service desk can help."},
+      {"id": "hours", "revision": 2, "text": "Hours: open Saturday.", "claim": "The archive is open on Saturday."}
+    ],
+    "model_reply": {"text": "The archive is closed on Saturday.", "citations": [{"id": "hours", "revision": 1}]}
+  },
+  {
+    "name": "supported-source",
+    "question": "Is the archive open on Saturday?",
+    "max_chars": 100,
+    "rows": [
+      {"id": "hours", "revision": 1, "text": "Hours: closed Saturday.", "claim": "The archive is closed on Saturday."},
+      {"id": "desk", "revision": 1, "text": "Contact the service desk.", "claim": "The service desk can help."},
+      {"id": "hours", "revision": 2, "text": "Hours: open Saturday.", "claim": "The archive is open on Saturday."},
+      {"id": "notice", "revision": 1, "text": "Saturday opening confirmed.", "claim": "The archive is open on Saturday."}
+    ],
+    "model_reply": {"text": "The archive is open on Saturday.", "citations": [{"id": "notice", "revision": 1}, {"id": "hours", "revision": 2}]}
+  }
+]

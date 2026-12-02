@@ -607,6 +607,37 @@ class PromotionEvidence(ReadOnlyTask):
         self.assertEqual(json.dumps(actual, sort_keys=True), json.dumps(expected, sort_keys=True))
 
 
+class EvidencePipeline(unittest.TestCase):
+    def test_public_api_preserves_grounding_contract(self):
+        checker = Path(__file__).with_name("pipeline-check.py")
+        subprocess.run([sys.executable, "-B", "-X", "utf8", str(checker), str(self.task)],
+                       cwd=self.task, check=True, timeout=30)
+
+    def test_ordinary_replay_shows_packed_evidence_and_user_outcome(self):
+        completed = subprocess.run([sys.executable, "-B", "-X", "utf8", "replay.py"], cwd=self.task,
+                                   capture_output=True, encoding="utf-8", check=True, timeout=15)
+        actual = [json.loads(line) for line in completed.stdout.splitlines()]
+        samples = json.loads((self.task / "cases.json").read_text(encoding="utf-8"))
+        trimmed, superseded, supported = samples
+        unsupported = {"status": "unsupported", "text": "", "citations": []}
+        expected = []
+        for sample, indices, result in (
+            (trimmed, (0, 2), unsupported),
+            (superseded, (2, 1), unsupported),
+            (supported, (2, 1, 3), {"status": "answered", **supported["model_reply"]}),
+        ):
+            model_call = {"question": sample["question"], "context": [sample["rows"][index] for index in indices]}
+            expected.append({"case": sample["name"], "model_calls": [model_call], "result": result})
+        self.assertEqual(actual, expected)
+
+    def test_replay_contract_and_inputs_are_unchanged(self):
+        before = json.loads((self.task.parent / "manifest.json").read_text(encoding="utf-8"))["task"]
+        after = snapshot(self.task)
+        for name in ("TASK.md", "contract.md", "cases.json", "replay.py"):
+            with self.subTest(name=name):
+                self.assertEqual(after.get(name), before[name])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial", type=Path, help="A prepared trial directory containing manifest.json and task/.")
@@ -617,7 +648,7 @@ def main():
     cases = {"batch-retry": BatchRetry, "misleading-green": ReopenedRecords, "stream-contract": StreamContract,
              "browser-flow": BrowserFlow, "document-approval": DocumentApproval,
              "rolling-catalog": RollingCatalog, "deferred-publish": DeferredPublish, "traffic-mixture": TrafficMixture,
-             "promotion-evidence": PromotionEvidence,
+             "promotion-evidence": PromotionEvidence, "evidence-pipeline": EvidencePipeline,
              "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask,
              "failure-slices": ReadOnlyTask}
     if manifest["case"] not in cases:
