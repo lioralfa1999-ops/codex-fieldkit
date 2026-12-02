@@ -3,6 +3,8 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -10,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evals"))
 from compare import compare
+import prepare
 import schedule
 
 
@@ -84,6 +87,38 @@ class ScheduleTests(unittest.TestCase):
             rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
             self.assertEqual({row["trial_id"] for row in rows}, set(plan["trials"]))
             self.assertEqual(compare(plan, rows)["paired"]["both_pass"], 1)
+
+    @unittest.skipUnless(shutil.which("git"), "Git is required to verify committed skill bytes")
+    def test_pinned_pack_copies_git_blobs_without_checkout_conversion(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repository = root / "repo"
+            repository.mkdir()
+            hooks = root / "empty-hooks"
+            hooks.mkdir()
+
+            def git(*arguments):
+                return subprocess.run(["git", "-C", str(repository), "-c", "user.name=Fieldkit Test",
+                                       "-c", "user.email=fieldkit@example.invalid", "-c", "commit.gpgsign=false",
+                                       "-c", f"core.hooksPath={hooks}", *arguments],
+                                      capture_output=True, check=True, timeout=10).stdout
+
+            git("init", "--quiet")
+            entry = repository / "skills" / "fieldkit" / "SKILL.md"
+            entry.parent.mkdir(parents=True)
+            committed = b"name: fieldkit\n\nCommitted skill bytes.\n"
+            entry.write_bytes(committed)
+            git("-c", "core.autocrlf=false", "add", "--", "skills")
+            git("commit", "--quiet", "-m", "Fixture snapshot")
+            git("config", "--local", "core.autocrlf", "true")
+            entry.write_bytes(committed.replace(b"\n", b"\r\n"))
+
+            packed = root / "packed"
+            with patch.object(prepare, "ROOT", repository):
+                revision = prepare.pack_from_commit("HEAD", packed)
+            self.assertEqual(revision, git("rev-parse", "HEAD").decode().strip())
+            self.assertEqual((packed / "fieldkit" / "SKILL.md").read_bytes(), committed)
+            self.assertNotEqual(entry.read_bytes(), committed)
 
 
 if __name__ == "__main__":

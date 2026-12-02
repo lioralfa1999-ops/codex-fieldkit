@@ -2,13 +2,11 @@
 
 import argparse
 from hashlib import sha256
-from io import BytesIO
 import json
 from pathlib import Path, PurePosixPath
 from shutil import copytree
 import subprocess
 from tempfile import TemporaryDirectory, gettempdir, mkdtemp
-from zipfile import ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,16 +31,22 @@ def git(*args):
 
 def pack_from_commit(revision, target):
     commit = git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
-    archive = git("archive", "--format=zip", commit, "skills")
-    with ZipFile(BytesIO(archive)) as bundle:
-        for entry in bundle.infolist():
-            path = PurePosixPath(entry.filename)
-            if path.parts[0] != "skills" or ".." in path.parts or any(char in entry.filename for char in "\\:"):
-                raise ValueError(f"Unexpected archive path: {entry.filename}")
-            if not entry.is_dir():
-                outfile = target.joinpath(*path.parts[1:])
-                outfile.parent.mkdir(parents=True, exist_ok=True)
-                outfile.write_bytes(bundle.read(entry))
+    entries = git("ls-tree", "--full-tree", "-r", "-z", commit, "--", "skills")
+    for entry in entries.rstrip(b"\0").split(b"\0"):
+        if not entry:
+            continue
+        metadata, filename = entry.split(b"\t", maxsplit=1)
+        mode, kind, object_id = metadata.decode("ascii").split()
+        name = filename.decode("utf-8")
+        path = PurePosixPath(name)
+        if len(path.parts) < 2 or path.parts[0] != "skills" or ".." in path.parts or any(char in name for char in "\\:"):
+            raise ValueError(f"Unexpected skill path in Git tree: {name}")
+        if kind != "blob" or mode not in {"100644", "100755"}:
+            raise ValueError(f"Expected a regular tracked file in the skill snapshot: {name}")
+        outfile = target.joinpath(*path.parts[1:])
+        outfile.parent.mkdir(parents=True, exist_ok=True)
+        # Copy the committed blob without Git's checkout or archive conversion.
+        outfile.write_bytes(git("cat-file", "blob", object_id))
     return commit
 
 

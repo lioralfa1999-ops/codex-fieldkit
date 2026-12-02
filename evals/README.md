@@ -35,7 +35,7 @@ Use the scheduler when the runner exposes the actual backend, model identity, an
 python evals/schedule.py prepare --case document-approval --baseline v1.2.0 --candidate HEAD --repetitions 3 --runtime runtime.json
 ```
 
-The study contains `plan.json`, `schedule.json`, and a randomly named directory for every planned attempt. The plan binds each trial ID to its case, repetition, and variant. The two variants use the same frozen task bytes and independent copies. The operator keeps the plan, slot labels, manifests, and grading criteria outside the solver context. An unchanged-snapshot study is an A/A control for consistency under the declared setup.
+The study contains `plan.json`, `schedule.json`, and a randomly named directory for every planned attempt. The plan binds each trial ID to its case, repetition, and variant. The scheduler copies the committed Git file bytes independently of local line-ending settings. The two variants use the same frozen task bytes and independent copies. The operator keeps the plan, slot labels, manifests, and grading criteria outside the solver context. An unchanged-snapshot study is an A/A control for consistency under the declared setup.
 
 After running the solver and grading the result, emit one observation per scheduled trial. Use the actual observed runtime, even if it differs from the plan. For an evidenced blocker before launch, use `--status blocked` and omit `--runtime`. Keep observed failures distinct from blocked or missing attempts. Use the independent artifact checker and the rubric to determine each outcome.
 
