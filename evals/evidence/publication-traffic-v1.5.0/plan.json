@@ -1,0 +1,99 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "deferred-publish": "624a4e1af13a13be707f1e1db213d05098c2def691cfbc934ff567277944301f",
+    "traffic-mixture": "474358d4883d129ab4be5ebf3a9a47eed69a3d08059acce30e3b32009977e66e"
+  },
+  "repetitions": 3,
+  "variants": {
+    "baseline": "e7c3f97f1218f43581f6c35c14e9266dc73eb5b845993c64c14f0f71bec045bd",
+    "candidate": "f433839c2cdbf083f7f248240cbd423e5afbb70fb3402f41e312c66e210f0458"
+  },
+  "runtime": {
+    "backend": "Codex collaboration",
+    "model": "gpt-6.2-sol",
+    "settings": {
+      "provider": "openai",
+      "reasoning_effort": "xhigh",
+      "desktop_cli": "codex-cli 0.171.0-alpha.13.2",
+      "metadata_scope": "agent-launch",
+      "task_scope": "fixture-and-skill-snapshot",
+      "delegation": "leaf-only",
+      "solver_prompt_template": "Complete the synthetic task in <trial>/task/TASK.md using the coordinator at <trial>/skills/fieldkit/SKILL.md. Other skills are sibling folders. Read only that task and skill snapshot. Modify files and run checks only in that task directory, using local standard tools and no network. Do not delegate this isolated evaluation. Report exact checks and observed results.",
+      "rubric_sha256": "c1c45b22198b013a7677bca8bb5b682a726a0430f3717e63445a1799d55b2422"
+    }
+  },
+  "grader_sha256": "d58a8b990487e645d46d2c5ec375bab0ca7868490400a9c473fce47bfd36909c",
+  "decision_policy": {
+    "required_candidate_cases": [
+      "deferred-publish",
+      "traffic-mixture"
+    ],
+    "no_regression_cases": [
+      "deferred-publish",
+      "traffic-mixture"
+    ]
+  },
+  "trials": {
+    "trial-r9kffpcs": {
+      "case": "traffic-mixture",
+      "repetition": 2,
+      "variant": "baseline"
+    },
+    "trial-w0pj0mpx": {
+      "case": "deferred-publish",
+      "repetition": 1,
+      "variant": "candidate"
+    },
+    "trial-cwad93db": {
+      "case": "traffic-mixture",
+      "repetition": 3,
+      "variant": "baseline"
+    },
+    "trial-52_uujzh": {
+      "case": "traffic-mixture",
+      "repetition": 1,
+      "variant": "baseline"
+    },
+    "trial-g52t1gzd": {
+      "case": "traffic-mixture",
+      "repetition": 1,
+      "variant": "candidate"
+    },
+    "trial-04n_pnlu": {
+      "case": "traffic-mixture",
+      "repetition": 2,
+      "variant": "candidate"
+    },
+    "trial-x2rvnu3k": {
+      "case": "deferred-publish",
+      "repetition": 1,
+      "variant": "baseline"
+    },
+    "trial-reug8fsi": {
+      "case": "deferred-publish",
+      "repetition": 3,
+      "variant": "candidate"
+    },
+    "trial-b7zn9o8i": {
+      "case": "deferred-publish",
+      "repetition": 2,
+      "variant": "baseline"
+    },
+    "trial-2e2y9mzt": {
+      "case": "deferred-publish",
+      "repetition": 2,
+      "variant": "candidate"
+    },
+    "trial-yim37yk0": {
+      "case": "deferred-publish",
+      "repetition": 3,
+      "variant": "baseline"
+    },
+    "trial-xe4ibbmd": {
+      "case": "traffic-mixture",
+      "repetition": 3,
+      "variant": "candidate"
+    }
+  }
+}

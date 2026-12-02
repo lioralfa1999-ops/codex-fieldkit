@@ -76,3 +76,23 @@ The sanitized [study plan](evidence/rolling-catalog-v1.4.0/plan.json) and [recor
 ```sh
 python evals/compare.py evals/evidence/rolling-catalog-v1.4.0/plan.json evals/evidence/rolling-catalog-v1.4.0/observations.jsonl
 ```
+
+## Publication recovery and traffic composition
+
+The untouched publication fixture passed its three starter tests. The independent checker rejected it after reproducing duplicate materialization, unsupported acknowledgements, uncertain destination reads, and conflicting receipt identities. A calibrated local reference passed all nine checks. A mutant that accepted a post-write acknowledgement when destination observation became unavailable failed the new observation check.
+
+The traffic fixture's dashboard reported worker p95 moving from 180 ms to 44 ms. Including all replay attempts still gave an apparent decrease in end-to-end p95, from 310 ms to 270 ms. The candidate replay was 95% warm lookups against 30% in the baseline. Standardizing both arms to the contract's 60/30/10 mix increased p95 from 310 ms to 345 ms and decreased business success from 99.0% to 98.184211%. The candidate failed both overall thresholds, both cold-lookup thresholds, and the report success threshold. An independent weighted-CDF calibration accepted the target distribution and rejected averaging slice p95 values.
+
+The decision policy requires every candidate repeat to pass on both cases and forbids a paired regression. The plan records the common prompt, rubric digest, launch settings, and checker, skill, and task digests. The scheduler pinned baseline `8661fc25c4979dc4c698214059133b3d853f6b9e` (`v1.4.0`) and candidate `32605e7e5d5d79a591a6f26b0abb07cccea13340`. Each solver sees a fresh local task copy, its assigned skill snapshot, and the task's stated privileges. The solver does not receive the rubric or grader.
+
+A separate artifact calibration used identical skill snapshots and assigned one passing and one failing artifact per arm, with the failure on opposite cases. The CLI reported one win and one loss and kept the comparison complete. The gate still failed on the declared publication regression. In the live study, a partial set of outcomes left the gate unresolved until the rest were recorded.
+
+All 12 independent Codex solver launches recorded `gpt-6.2-sol` at `xhigh`, provider `openai`, and Desktop CLI `0.171.0-alpha.13.2`. The independent checker and the case rubric passed on all three attempts per arm for each case. The comparison recorded six `both_pass` pairs. The decision gate passed. In publication, the solvers preserved the old queue layout and showed one destination record for an interrupted and recovered edition. In traffic analysis, all solvers produced the correct hold decision and an artifact that preserved every input.
+
+This evaluates two local synthetic cases at matched recorded launch settings. Both arms tied on the declared checks. The observations do not measure a general performance advantage, time, cost, or the service's exact model revision.
+
+The public [plan](evidence/publication-traffic-v1.5.0/plan.json) and [outcomes](evidence/publication-traffic-v1.5.0/observations.jsonl) replay the decision and paired results. The original solver files, check logs, and operator observations stay in the local study.
+
+```sh
+python evals/compare.py evals/evidence/publication-traffic-v1.5.0/plan.json evals/evidence/publication-traffic-v1.5.0/observations.jsonl
+```
