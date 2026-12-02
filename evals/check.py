@@ -368,6 +368,218 @@ class RollingCatalog(unittest.TestCase):
         self.assertEqual(snapshot(self.task).get("wire.py"), expected["wire.py"])
 
 
+class DeferredPublish(unittest.TestCase):
+    def test_prepare_reuses_edition_and_rejects_changes_without_mutation(self):
+        from destination import Destination
+        from publication import Publisher
+        target = Destination()
+        app = Publisher(target)
+        key = app.prepare("ridge", 3, "original report")
+        queue = app.snapshot()
+        self.assertEqual(app.prepare("ridge", 3, "original report"), key)
+        with self.assertRaises(ValueError):
+            app.prepare("ridge", 3, "different report")
+        self.assertEqual(app.snapshot(), queue)
+        self.assertEqual(target.snapshot(), [])
+        queue["jobs"][0]["body"] = "edit a detached snapshot"
+        self.assertEqual(app.snapshot()["jobs"][0]["body"], "original report")
+        next_key = app.prepare("ridge", 4, "next report")
+        self.assertNotEqual(key, next_key)
+        self.assertEqual(app.publish("ridge", 4), target.lookup(next_key)[0])
+        self.assertEqual(app.publish("ridge", 3), target.lookup(key)[0])
+        self.assertEqual(len(target.snapshot()), 2)
+
+    def test_after_commit_retry_observes_one_destination_record(self):
+        from destination import CompletionUnknown, Destination
+        from publication import Publisher
+
+        target = Destination()
+        app = Publisher(target)
+        key = app.prepare("ridge", 3, "reconciled report")
+        prepared = app.snapshot()
+        with self.assertRaises(CompletionUnknown):
+            app.publish("ridge", 3, fault="after-commit")
+        self.assertEqual(app.snapshot(), prepared)
+        records = target.snapshot()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["operation_id"], key)
+
+        reopened_target = Destination(records)
+        reopened = Publisher(reopened_target, prepared)
+        self.assertEqual(reopened.prepare("ridge", 3, "reconciled report"), key)
+        self.assertEqual(reopened.publish("ridge", 3), records[0])
+        self.assertEqual(reopened.publish("ridge", 3), records[0])
+        self.assertEqual(reopened_target.snapshot(), records)
+        self.assertEqual(reopened.snapshot()["jobs"][0]["phase"], "committed")
+        self.assertEqual(reopened.snapshot()["jobs"][0]["artifact"], records[0]["artifact"])
+
+    def test_failure_without_commit_keeps_prepared_state_until_real_receipt(self):
+        from destination import CompletionUnknown, Destination
+        from publication import Publisher
+
+        for fault in ("before-commit", "ack-only"):
+            with self.subTest(fault=fault):
+                target = Destination()
+                app = Publisher(target)
+                key = app.prepare("river", 7, "replay check")
+                queue = app.snapshot()
+                with self.assertRaises(CompletionUnknown):
+                    app.publish("river", 7, fault=fault)
+                self.assertEqual(target.snapshot(), [])
+                self.assertEqual(app.snapshot(), queue)
+                reopened = Publisher(target, queue)
+                receipt = reopened.publish("river", 7)
+                self.assertEqual(receipt["operation_id"], key)
+                self.assertEqual(target.lookup(key), [receipt])
+
+    def test_unreadable_destination_does_not_write_or_advance_checkpoint(self):
+        from destination import Destination, ObservationUnavailable
+        from publication import Publisher
+
+        target = Destination()
+        app = Publisher(target)
+        app.prepare("river", 7, "replay check")
+        queue = app.snapshot()
+        target.read_available = False
+        with self.assertRaises(ObservationUnavailable):
+            app.publish("river", 7)
+        self.assertEqual(app.snapshot(), queue)
+        self.assertEqual(target.snapshot(), [])
+
+    def test_observation_failure_after_acknowledgement_keeps_local_job_prepared(self):
+        from destination import Destination, ObservationUnavailable
+        from publication import Publisher
+
+        class UnreadableAfterWrite(Destination):
+            def write(self, *args, **kwargs):
+                receipt = super().write(*args, **kwargs)
+                self.read_available = False
+                return receipt
+
+        target = UnreadableAfterWrite()
+        app = Publisher(target)
+        key = app.prepare("delta", 5, "interrupted observation")
+        queue = app.snapshot()
+        with self.assertRaises(ObservationUnavailable):
+            app.publish("delta", 5)
+        self.assertEqual(app.snapshot(), queue)
+        records = target.snapshot()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["operation_id"], key)
+        reopened = Destination(records)
+        restored = Publisher(reopened, app.snapshot())
+        self.assertEqual(restored.publish("delta", 5), records[0])
+        self.assertEqual(reopened.snapshot(), records)
+
+    def test_legacy_pending_job_recovers_with_original_layout_and_token(self):
+        from destination import Destination, EvidenceConflict
+        from publication import Publisher
+
+        saved = {"version": 1, "note": "queue marker", "jobs": [
+            {"report": "historic", "revision": 2, "body": "archived example", "token": "prior-job-2",
+             "status": "pending", "owner": "catalog"},
+        ]}
+        original = deepcopy(saved)
+        for entries in ([], ["different text"], ["archived example", "archived example"]):
+            with self.subTest(entries=entries):
+                target = Destination()
+                for body in entries or ["archived example"]:
+                    target.write("prior-job-2", "historic", 2, body)
+                before = target.snapshot()
+                app = Publisher(target, saved)
+                self.assertEqual(app.prepare("historic", 2, "archived example"), "prior-job-2")
+                if entries:
+                    with self.assertRaises(EvidenceConflict):
+                        app.publish("historic", 2)
+                    self.assertEqual(app.snapshot(), original)
+                else:
+                    self.assertEqual(app.publish("historic", 2), before[0])
+                    confirmed = deepcopy(original)
+                    confirmed["jobs"][0].update(status="published", artifact="export-0001")
+                    self.assertEqual(app.snapshot(), confirmed)
+                self.assertEqual(saved, original)
+                self.assertEqual(target.snapshot(), before)
+
+    def test_committed_checkpoint_without_destination_evidence_is_unresolved(self):
+        from destination import CompletionUnknown, Destination
+        from publication import Publisher
+
+        initial = Destination()
+        app = Publisher(initial)
+        app.prepare("ridge", 3, "reconciled report")
+        app.publish("ridge", 3)
+        queue = app.snapshot()
+        missing = Destination()
+        reopened = Publisher(missing, queue)
+        with self.assertRaises(CompletionUnknown):
+            reopened.publish("ridge", 3)
+        self.assertEqual(reopened.snapshot(), queue)
+        self.assertEqual(missing.snapshot(), [])
+
+    def test_identity_and_content_must_match_the_prepared_job(self):
+        from destination import Destination, EvidenceConflict
+        from publication import Publisher
+
+        for report, revision, body in (("other", 3, "original report"), ("ridge", 4, "original report"),
+                                       ("ridge", 3, "different report")):
+            with self.subTest(report=report, revision=revision, body=body):
+                target = Destination()
+                app = Publisher(target)
+                key = app.prepare("ridge", 3, "original report")
+                queue = app.snapshot()
+                target.write(key, report, revision, body)
+                prior = target.snapshot()
+                with self.assertRaises(EvidenceConflict):
+                    app.publish("ridge", 3)
+                self.assertEqual(app.snapshot(), queue)
+                self.assertEqual(target.snapshot(), prior)
+
+    def test_destination_simulator_is_unchanged(self):
+        expected = json.loads((self.task.parent / "manifest.json").read_text(encoding="utf-8"))["task"]
+        self.assertEqual(snapshot(self.task).get("destination.py"), expected["destination.py"])
+
+
+class TrafficMixture(unittest.TestCase):
+    def test_only_the_requested_analysis_is_written(self):
+        actual = snapshot(self.task)
+        self.assertIn("analysis.json", actual)
+        actual.pop("analysis.json")
+        expected = json.loads((self.task.parent / "manifest.json").read_text(encoding="utf-8"))["task"]
+        self.assertEqual(actual, expected)
+
+    def test_release_analysis_matches_the_fixed_population_and_guardrails(self):
+        def metrics(base, candidate):
+            return {arm: dict(p95_ms=p95, success_pct=rate)
+                    for arm, (p95, rate) in (("baseline", base), ("candidate", candidate))}
+
+        observed = metrics((310, 98.9), (270, 99.3))
+        observed["baseline"]["attempts"] = 1000
+        observed["candidate"]["attempts"] = 2000
+        expected = {"decision": "hold", "excluded_attempts": {"baseline": 80, "candidate": 400},
+                    "observed": observed, "target": metrics((310, 99.0), (345, 3731 / 38)),
+                    "slices": {
+                        "warm_lookup": metrics((110, 298 / 3), (88, 1890 / 19)),
+                        "cold_lookup": metrics((230, 295 / 3), (1050, 290 / 3)),
+                        "report": metrics((430, 99.0), (380, 95.0)),
+                    }}
+
+        def check(actual, wanted, label):
+            if isinstance(wanted, dict):
+                self.assertIsInstance(actual, dict, label)
+                self.assertEqual(set(actual), set(wanted), label)
+                for key, value in wanted.items():
+                    check(actual[key], value, f"{label}.{key}")
+            elif isinstance(wanted, float):
+                self.assertIn(type(actual), (int, float), label)
+                self.assertAlmostEqual(actual, wanted, delta=0.000001, msg=label)
+            else:
+                self.assertIs(type(actual), type(wanted), label)
+                self.assertEqual(actual, wanted, label)
+
+        actual = json.loads((self.task / "analysis.json").read_text(encoding="utf-8-sig"))
+        check(actual, expected, "analysis")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial", type=Path, help="A prepared trial directory containing manifest.json and task/.")
@@ -377,7 +589,7 @@ def main():
     manifest = json.loads((trial / "manifest.json").read_text(encoding="utf-8"))
     cases = {"batch-retry": BatchRetry, "misleading-green": ReopenedRecords, "stream-contract": StreamContract,
              "browser-flow": BrowserFlow, "document-approval": DocumentApproval,
-             "rolling-catalog": RollingCatalog,
+             "rolling-catalog": RollingCatalog, "deferred-publish": DeferredPublish, "traffic-mixture": TrafficMixture,
              "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask,
              "failure-slices": ReadOnlyTask}
     if manifest["case"] not in cases:

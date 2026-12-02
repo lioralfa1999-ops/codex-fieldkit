@@ -43,6 +43,7 @@ For a guarded write with overlapping actors, use a barrier at the commit boundar
 - Assert the caller-visible result, the persisted state, or the relevant side effect. For failures, also check what the caller can observe or recover from.
 - Reuse framework assertions and shared fixtures that already express the contract. Keep setup near the case when sharing it would hide important conditions.
 - For a regression, verify that the old behavior fails the new check and that the fix makes it pass whenever a clean before-and-after run is available. Confirm the initial failure matches the defect and capture its assertion output.
+- For potentially ambiguous writes, test failure before commit and after commit before acknowledgment. Reopen through the normal entry point, reconcile against the destination, and check visible content and materialization count across retries. Preserve the old pending input case when resumable state formats have changed.
 - When a passing suite conflicts with a known failure, inspect test collection, skipped cases, imported source or build revision, and the command used by affected callers. Re-run the reproducer and the new case against the intended code. An exit code of zero with no relevant case executed leaves the regression unverified.
 - For a flaky test, repeat the focused case under the suspected condition and record the repeat count and outcome. Where parallelism matters, also run it with the suite settings that produced the failure.
 

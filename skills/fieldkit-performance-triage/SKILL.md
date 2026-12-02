@@ -23,6 +23,8 @@ Define which part of startup, work, or teardown the timer includes. For memory a
 4. Record sample count, summary statistics appropriate to the sample size, and errors. For a small sample, report each value or median and observed range. Use tail percentiles only when the run includes enough observations to support them.
 5. Check correctness under the same workload. If either revision produces the wrong result, skips work, or changes the workload, report that difference before comparing timings.
 
+When traffic composition differs, compare matching classes first. For a specified target mix, weight both versions to that same mix. Retain errors and timeouts under the agreed metric and denominator rules. Rebuild the target latency distribution from comparable samples or histogram counts before finding a percentile. A weighted average of slice percentiles does not estimate the pooled percentile. If a required slice has no overlapping evidence, report the gap before making a rollout recommendation.
+
 ## Identify the limiting work
 
 Separate waiting from active execution using existing traces, a profiler, timed spans, or timing at natural boundaries. Compare where time or resources go across representative runs. Look for a cause that explains the affected workload, such as serial I/O, repeated rendering, excessive allocation, or an oversized transfer.
@@ -33,6 +35,7 @@ Use an experiment that changes one plausible cause. When implementation is autho
 
 - If setup dominates the measurement, instrument the target operation separately and retain the end-to-end number when it represents the user's experience.
 - If throughput rises while error rate or tail latency worsens, report the trade-off at the observed workload.
+- Evaluate each required workload guardrail separately, including low-volume slices. An aggregate gain can coexist with a failing slice. Report which guardrail governs the decision and show the observed target-weighted result separately from the raw traffic mix.
 - If cached data or a changed input explains the faster run, restore comparable conditions before attributing the difference to the revision.
 - For model-backed runs, report requested, completed, timed-out, and evaluable counts. Compare the same input IDs and record model and prompt versions, caching, retry policy, and sampling settings. Repeated responses drawn from one cached result supply one observation of model quality. Report replay performance and fresh-call performance under their own conditions.
 - If the difference sits within normal variation, report the observed values and the unresolved direction.

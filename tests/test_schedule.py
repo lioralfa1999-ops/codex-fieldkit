@@ -30,7 +30,8 @@ class ScheduleTests(unittest.TestCase):
             return revision
 
         args = argparse.Namespace(case=["model-comparison"], runtime=runtime, repetitions=1,
-                                  baseline="old-snapshot", candidate="new-snapshot", output_parent=temporary)
+                                  baseline="old-snapshot", candidate="new-snapshot", output_parent=temporary,
+                                  require_candidate_pass=["model-comparison"], no_regression=["model-comparison"])
         with patch.object(schedule, "pack_from_commit", pack), redirect_stdout(io.StringIO()) as output:
             schedule.prepare(args)
         return Path(output.getvalue().strip()), runtime
@@ -93,7 +94,9 @@ class ScheduleTests(unittest.TestCase):
                                                    status="pass", evidence="fixture ✓", output=output))
             rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
             self.assertEqual({row["trial_id"] for row in rows}, set(plan["trials"]))
-            self.assertEqual(compare(plan, rows)["paired"]["both_pass"], 1)
+            report = compare(plan, rows)
+            self.assertEqual(report["paired"]["both_pass"], 1)
+            self.assertEqual(report["decision_gate"], {"status": "pass", "failures": []})
 
     def test_receipt_rejects_changed_artifact_and_contradictory_pass(self):
         with TemporaryDirectory() as temporary:

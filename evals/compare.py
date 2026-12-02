@@ -19,6 +19,7 @@ REQUIRED_OBSERVATION = {
 OPTIONAL_OBSERVATION = {"elapsed_seconds"}
 ARTIFACT_CHECK_DIGESTS = {"plan_sha256", "task_sha256", "skills_sha256", "artifact_sha256", "grader_sha256", "log_sha256"}
 ARTIFACT_CHECK_FIELDS = {"schema_version", "trial_id", "status", *ARTIFACT_CHECK_DIGESTS}
+DECISION_CRITERIA = ("required_candidate_cases", "no_regression_cases")
 UNRECORDED_VALUES = {
     "?", "<unknown>", "auto", "default", "missing", "n/a", "not recorded", "null",
     "pending", "tbd", "unavailable", "unknown", "unrecorded", "unspecified",
@@ -108,13 +109,24 @@ def validate_plan(plan):
     fields = {"schema_version", "cases", "repetitions", "variants", "runtime", "trials"}
     if version == 2:
         fields.add("grader_sha256")
-    check_fields(plan, "plan", fields)
+    optional = {"decision_policy"} if version == 2 else set()
+    check_fields(plan, "plan", fields, optional)
     if version == 2:
         require(is_digest(plan["grader_sha256"]), "grader_sha256 must be a lowercase SHA-256 digest")
     require(type(plan["repetitions"]) is int and plan["repetitions"] > 0, "repetitions must be a positive integer")
     require(isinstance(plan["cases"], dict) and plan["cases"], "cases must be a nonempty case-to-digest object")
     require(all(is_identifier(case) and is_digest(digest) for case, digest in plan["cases"].items()),
             "cases must map identifiers to lowercase SHA-256 digests")
+    if "decision_policy" in plan:
+        policy = plan["decision_policy"]
+        check_fields(policy, "decision_policy", set(DECISION_CRITERIA))
+        for criterion in DECISION_CRITERIA:
+            cases = policy[criterion]
+            require(isinstance(cases, list), f"decision_policy {criterion} must be a list")
+            require(all(is_identifier(case) and case in plan["cases"] for case in cases),
+                    f"decision_policy {criterion} must contain only planned cases")
+            require(len(cases) == len(set(cases)), f"decision_policy {criterion} must contain unique cases")
+        require(any(policy.values()), "decision_policy must name at least one planned case")
     check_fields(plan["variants"], "variants", set(VARIANTS))
     require(all(is_digest(value) for value in plan["variants"].values()), "variants must contain lowercase SHA-256 digests")
     trials = plan["trials"]
@@ -194,6 +206,25 @@ def consistency(counts, invalid):
     return "mixed"
 
 
+def evaluate_decision_gate(policy, comparison_status, outcomes, repetitions):
+    if policy is None:
+        return {"status": "not_declared", "failures": []}
+    if comparison_status != "complete":
+        return {"status": "unresolved", "failures": []}
+
+    failures = []
+    for criterion in DECISION_CRITERIA:
+        for case in sorted(policy[criterion]):
+            failed_repetitions = [
+                repetition for repetition in repetitions
+                if outcomes[(case, repetition, "candidate")] == "fail"
+                and (criterion == "required_candidate_cases" or outcomes[(case, repetition, "baseline")] == "pass")
+            ]
+            if failed_repetitions:
+                failures.append({"case": case, "criterion": criterion, "repetitions": failed_repetitions})
+    return {"status": "fail" if failures else "pass", "failures": failures}
+
+
 def compare(plan, observations):
     """Analyze observations in JSONL order against an independently defined plan."""
     runtime = validate_plan(plan)
@@ -259,6 +290,7 @@ def compare(plan, observations):
 
     return {
         "comparison_status": status,
+        "decision_gate": evaluate_decision_gate(plan.get("decision_policy"), status, outcomes, repetitions),
         "plan_sha256": canonical_sha256(plan),
         "evidence_provenance": "artifact-check-receipt" if receipt_plan else "declared",
         "same_skill_snapshot": plan["variants"]["baseline"] == plan["variants"]["candidate"],

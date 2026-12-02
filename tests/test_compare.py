@@ -62,6 +62,17 @@ def artifact_check(plan, row, status):
     }
 
 
+def receipted_observations(plan, schedules):
+    rows = []
+    for case, schedule in schedules.items():
+        for repetition, pair in enumerate(schedule, 1):
+            for variant, status in zip(comparison.VARIANTS, pair, strict=True):
+                row = observation(plan, case, repetition, variant, status)
+                row["artifact_check"] = artifact_check(plan, row, status)
+                rows.append(row)
+    return rows
+
+
 class ComparisonTests(unittest.TestCase):
     def run_cli(self, plan, rows, *, encoding="utf-8"):
         with tempfile.TemporaryDirectory(prefix="fieldkit-test-compare-") as folder:
@@ -104,6 +115,7 @@ class ComparisonTests(unittest.TestCase):
         report = json.loads(finished.stdout)
         self.assertTrue(report["same_skill_snapshot"])
         self.assertEqual(report["evidence_provenance"], "declared")
+        self.assertEqual(report["decision_gate"], {"status": "not_declared", "failures": []})
         self.assertEqual(report["paired"]["both_fail"], 1)
         self.assertEqual(report["cases"]["one"]["consistency"], {"baseline": "all_fail", "candidate": "all_fail"})
 
@@ -303,6 +315,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stderr)
         report = json.loads(finished.stdout)
         self.assertEqual(report["evidence_provenance"], "artifact-check-receipt")
+        self.assertEqual(report["decision_gate"], {"status": "not_declared", "failures": []})
         self.assertEqual(report["paired"]["wins"], 1)
         self.assertIn("Rubric judgments are declared", report["scope"])
 
@@ -371,6 +384,79 @@ class ComparisonTests(unittest.TestCase):
                                                row, plan)
         with self.assertRaisesRegex(ValueError, "contains unknown fields"):
             comparison.validate_artifact_check({**receipt, "extra": "value"}, row, plan)
+
+    def test_decision_gate_reports_critical_regression_when_totals_are_even(self):
+        plan = make_plan(cases={"routine": "1" * 64, "critical": "2" * 64}, schema_version=2)
+        plan["decision_policy"] = {"required_candidate_cases": ["critical"], "no_regression_cases": ["critical"]}
+        rows = receipted_observations(plan, {
+            "routine": [("fail", "pass"), ("pass", "pass"), ("pass", "pass")],
+            "critical": [("fail", "fail"), ("pass", "fail"), ("pass", "pass")],
+        })
+
+        finished = self.run_cli(plan, map(json.dumps, rows))
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        report = json.loads(finished.stdout)
+        self.assertEqual(report["comparison_status"], "complete")
+        self.assertEqual(report["paired"]["wins"], 1)
+        self.assertEqual(report["paired"]["losses"], 1)
+        self.assertEqual(report["decision_gate"], {
+            "status": "fail",
+            "failures": [
+                {"case": "critical", "criterion": "required_candidate_cases", "repetitions": [1, 2]},
+                {"case": "critical", "criterion": "no_regression_cases", "repetitions": [2]},
+            ],
+        })
+
+    def test_decision_gate_passes_when_the_declared_criteria_are_met(self):
+        plan = make_plan(repetitions=1, schema_version=2)
+        plan["decision_policy"] = {"required_candidate_cases": ["stable"], "no_regression_cases": ["varied"]}
+        for pair in (("pass", "pass"), ("fail", "fail")):
+            with self.subTest(no_regression_pair=pair):
+                rows = receipted_observations(plan, {"stable": [("pass", "pass")], "varied": [pair]})
+                report = comparison.compare(plan, rows)
+                self.assertEqual(report["decision_gate"], {"status": "pass", "failures": []})
+
+    def test_decision_gate_is_unresolved_if_the_comparison_cannot_be_completed(self):
+        plan = make_plan(repetitions=1, schema_version=2)
+        plan["decision_policy"] = {"required_candidate_cases": ["stable"], "no_regression_cases": []}
+        rows = receipted_observations(plan, {"stable": [("pass", "pass")], "varied": [("pass", "pass")]})
+        invalid = {key: value for key, value in rows[-1].items() if key != "artifact_check"}
+        blocked = {**invalid, "status": "blocked", "runtime": None}
+        for status, outcome in (("incomplete", []), ("incomplete", [blocked]), ("invalid", [invalid])):
+            with self.subTest(status=status, outcome=outcome):
+                report = comparison.compare(plan, rows[:-1] + outcome)
+                self.assertEqual(report["comparison_status"], status)
+                self.assertEqual(report["decision_gate"], {"status": "unresolved", "failures": []})
+
+    def test_decision_policy_requires_exact_criteria_and_unique_planned_cases(self):
+        plan = make_plan(schema_version=2)
+        empty = {"required_candidate_cases": [], "no_regression_cases": []}
+        invalid_policies = (
+            (None, "must be an object"),
+            ({"required_candidate_cases": ["stable"]}, "missing required fields"),
+            ({**empty, "other": ["stable"]}, "contains unknown fields"),
+            ({**empty, "no_regression_cases": "stable"}, "must be a list"),
+            ({**empty, "required_candidate_cases": ["unknown"]}, "only planned cases"),
+            ({**empty, "required_candidate_cases": [["stable"]]}, "only planned cases"),
+            ({**empty, "no_regression_cases": ["stable", "stable"]}, "unique cases"),
+            (empty, "at least one planned case"),
+        )
+        for policy, error in invalid_policies:
+            with self.subTest(policy=policy), self.assertRaisesRegex(ValueError, error):
+                comparison.validate_plan({**plan, "decision_policy": policy})
+        with self.assertRaisesRegex(ValueError, "contains unknown fields"):
+            comparison.validate_plan({**make_plan(), "decision_policy": {**empty, "no_regression_cases": ["stable"]}})
+
+    def test_decision_policy_is_bound_to_artifact_receipts(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1, schema_version=2)
+        plan["decision_policy"] = {"required_candidate_cases": ["one"], "no_regression_cases": []}
+        rows = receipted_observations(plan, {"one": [("pass", "pass")]})
+        revised = {**plan, "decision_policy": {"required_candidate_cases": [], "no_regression_cases": ["one"]}}
+
+        report = comparison.compare(revised, rows)
+        self.assertEqual(report["comparison_status"], "invalid")
+        self.assertEqual(report["decision_gate"], {"status": "unresolved", "failures": []})
+        self.assertIn("artifact_check plan_sha256", report["errors"][0]["reason"])
 
 
 if __name__ == "__main__":

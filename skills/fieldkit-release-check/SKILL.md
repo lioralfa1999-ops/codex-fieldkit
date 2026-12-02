@@ -37,6 +37,8 @@ Bind consequential check results to the tested artifact identity and independent
 
 If a report shows a healthy route or passing run for a different build, configuration, or cohort, keep that observation scoped to the recorded target. If a completion acknowledgment is missing, reconcile the operation ID and current target revision before deciding whether to retry. A timeout by itself leaves the operation outcome open.
 
+For an uncertain publish result, consult the destination's committed record using the same logical operation identity and expected content. A matching commit can be reconciled locally. An absent commit can be retried under the existing operation identity when authorized. A conflicting receipt or unreadable destination leaves the outcome unresolved. Preserve pending state until the committed result is established.
+
 ## Handle a failure within scope
 
 Preserve the failing check and target evidence. Stop advancing the rollout when a release gate fails. Apply the planned recovery only when it is authorized and compatible with the actual state. Verify the recovered revision and important behavior using the same target checks.
