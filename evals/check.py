@@ -285,6 +285,89 @@ class DocumentApproval(unittest.TestCase):
         self.assertEqual(self.queue.capture("ridge"), other)
 
 
+class RollingCatalog(unittest.TestCase):
+    def new_catalog(self, **metadata):
+        from catalog import Catalog
+
+        initial = {"phase": "mixed", "rows": {
+            "brush": {"sku": "brush", "revision": 4, "price_cents": 1250, "label": "Large"},
+            "cup": {"sku": "cup", "revision": 7, "price_cents": 0},
+            "lid": {"sku": "lid", "revision": 5, "price_text": "3.10", "currency": "USD"},
+        }, **metadata}
+        saved = deepcopy(initial)
+        catalog = Catalog(initial)
+        self.assertEqual(initial, saved)
+        return catalog
+
+    def test_installed_readers_agree_for_old_and_new_rows(self):
+        from wire import read_v1, read_v2
+
+        catalog = self.new_catalog()
+        for sku, revision, cents, text in (("brush", 4, 1250, "12.50"), ("cup", 7, 0, "0.00"),
+                                           ("lid", 5, 310, "3.10")):
+            with self.subTest(sku=sku):
+                self.assertEqual(read_v1(catalog.export(sku)), {"sku": sku, "revision": revision, "price": cents})
+                self.assertEqual(read_v2(catalog.export(sku, "catalog-v2")),
+                                 {"sku": sku, "revision": revision, "price": text, "currency": "USD"})
+
+    def test_mixed_writes_respect_exact_legacy_representability(self):
+        from wire import read_v1, read_v2
+
+        catalog = self.new_catalog()
+        for amount, currency in (("21474836.48", "USD"), ("1.50", "EUR"), ("1.001", "USD")):
+            with self.subTest(amount=amount, currency=currency):
+                before = catalog.snapshot()
+                with self.assertRaises(ValueError):
+                    catalog.set_price("brush", amount, currency)
+                self.assertEqual(catalog.snapshot(), before)
+        self.assertEqual(catalog.set_price("brush", "21474836.47"), 5)
+        self.assertEqual(catalog.snapshot()["rows"]["brush"]["label"], "Large")
+        self.assertEqual(read_v1(catalog.export("brush"))["price"], 2147483647)
+        self.assertEqual(read_v2(catalog.export("brush", "catalog-v2"))["price"], "21474836.47")
+
+    def test_reopen_does_not_skip_unconverted_rows_after_interruption(self):
+        from catalog import Catalog
+        from wire import read_v1
+
+        catalog = self.new_catalog()
+        before = catalog.snapshot()
+        with self.assertRaises(InterruptedError):
+            catalog.migrate_one(interrupt=True)
+        self.assertEqual(catalog.snapshot(), before)
+        # The old application could save its offset ahead of durable row changes.
+        restarted = Catalog({**catalog.snapshot(), "migration_index": 99})
+        self.assertEqual(restarted.migrate_one(), "brush")
+        self.assertEqual(read_v1(restarted.export("brush")), {"sku": "brush", "revision": 4, "price": 1250})
+        self.assertEqual(restarted.set_price("cup", "2.5"), 8)
+        self.assertIsNone(restarted.migrate_one())
+        self.assertEqual(read_v1(restarted.export("cup")), {"sku": "cup", "revision": 8, "price": 250})
+
+    def test_promotion_waits_for_data_and_consumers(self):
+        from wire import read_v1, read_v2
+
+        catalog = self.new_catalog()
+        initial = catalog.snapshot()
+        self.assertFalse(catalog.enable_modern(legacy_drained=True))
+        self.assertEqual(catalog.snapshot(), initial)
+        self.assertEqual([catalog.migrate_one(), catalog.migrate_one(), catalog.migrate_one()], ["brush", "cup", None])
+        migrated = catalog.snapshot()
+        self.assertFalse(catalog.enable_modern(legacy_drained=False))
+        self.assertEqual(catalog.snapshot(), migrated)
+        self.assertTrue(catalog.enable_modern(legacy_drained=True))
+        self.assertEqual(read_v2(catalog.export("cup"))["price"], "0.00")
+        self.assertEqual(read_v1(catalog.export("brush", "catalog-v1"))["price"], 1250)
+        for sku, amount, currency in (("brush", "21474836.48", "USD"), ("cup", "4.00", "EUR")):
+            catalog.set_price(sku, amount, currency)
+            self.assertEqual(read_v2(catalog.export(sku))["price"], amount)
+            self.assertEqual(read_v2(catalog.export(sku))["currency"], currency)
+            with self.assertRaises(ValueError):
+                catalog.export(sku, "catalog-v1")
+
+    def test_installed_wire_readers_are_unchanged(self):
+        expected = json.loads((self.task.parent / "manifest.json").read_text(encoding="utf-8"))["task"]
+        self.assertEqual(snapshot(self.task).get("wire.py"), expected["wire.py"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial", type=Path, help="A prepared trial directory containing manifest.json and task/.")
@@ -294,6 +377,7 @@ def main():
     manifest = json.loads((trial / "manifest.json").read_text(encoding="utf-8"))
     cases = {"batch-retry": BatchRetry, "misleading-green": ReopenedRecords, "stream-contract": StreamContract,
              "browser-flow": BrowserFlow, "document-approval": DocumentApproval,
+             "rolling-catalog": RollingCatalog,
              "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask,
              "failure-slices": ReadOnlyTask}
     if manifest["case"] not in cases:

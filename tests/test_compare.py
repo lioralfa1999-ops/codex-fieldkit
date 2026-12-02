@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from copy import deepcopy
+from hashlib import sha256
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "evals" / "compare.py"
@@ -14,20 +15,23 @@ comparison = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(comparison)
 
 
-def make_plan(cases=None, repetitions=3):
+def make_plan(cases=None, repetitions=3, schema_version=1):
     selected = {"stable": "1" * 64, "varied": "2" * 64} if cases is None else cases
     trials = {
         f"{case}-{repetition}-{variant}": {"case": case, "repetition": repetition, "variant": variant}
         for case in selected for repetition in range(1, repetitions + 1) for variant in comparison.VARIANTS
     }
-    return {
-        "schema_version": 1,
+    plan = {
+        "schema_version": schema_version,
         "cases": selected,
         "variants": {"baseline": "a" * 64, "candidate": "b" * 64},
         "runtime": {"backend": "runner-1", "model": "model-1", "settings": {"effort": "medium", "seed": 10}},
         "repetitions": repetitions,
         "trials": trials,
     }
+    if schema_version == 2:
+        plan["grader_sha256"] = "d" * 64
+    return plan
 
 
 def observation(plan, case, repetition, variant, status="pass"):
@@ -41,6 +45,20 @@ def observation(plan, case, repetition, variant, status="pass"):
         "runtime": deepcopy(plan["runtime"]),
         "status": status,
         "evidence": "Synthetic result from a controlled test.",
+    }
+
+
+def artifact_check(plan, row, status):
+    return {
+        "schema_version": 1,
+        "trial_id": row["trial_id"],
+        "plan_sha256": sha256(json.dumps(plan, sort_keys=True).encode("utf-8")).hexdigest(),
+        "task_sha256": row["task_sha256"],
+        "skills_sha256": row["skills_sha256"],
+        "artifact_sha256": "e" * 64,
+        "grader_sha256": plan["grader_sha256"],
+        "log_sha256": "f" * 64,
+        "status": status,
     }
 
 
@@ -85,6 +103,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stderr)
         report = json.loads(finished.stdout)
         self.assertTrue(report["same_skill_snapshot"])
+        self.assertEqual(report["evidence_provenance"], "declared")
         self.assertEqual(report["paired"]["both_fail"], 1)
         self.assertEqual(report["cases"]["one"]["consistency"], {"baseline": "all_fail", "candidate": "all_fail"})
 
@@ -261,6 +280,97 @@ class ComparisonTests(unittest.TestCase):
         plan["runtime"]["settings"] = {"tools": [], "temperature": 0, "cache": False, "seed": "not-applicable"}
         rows = [observation(plan, "one", 1, variant) for variant in comparison.VARIANTS]
         self.assertEqual(comparison.compare(plan, rows)["comparison_status"], "complete")
+
+    def test_schema_two_requires_a_pinned_grader(self):
+        plan = make_plan(schema_version=2)
+        with self.assertRaisesRegex(ValueError, "missing required fields"):
+            comparison.validate_plan({key: value for key, value in plan.items() if key != "grader_sha256"})
+        with self.assertRaisesRegex(ValueError, "grader_sha256"):
+            comparison.validate_plan({**plan, "grader_sha256": "D" * 64})
+        with self.assertRaisesRegex(ValueError, "unsupported plan schema_version"):
+            comparison.validate_plan({**plan, "schema_version": True})
+        with self.assertRaisesRegex(ValueError, "contains unknown fields"):
+            comparison.validate_plan({**plan, "schema_version": 1})
+
+    def test_schema_two_reports_a_bound_pass_and_a_rubric_failure(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1, schema_version=2)
+        baseline = observation(plan, "one", 1, "baseline", "fail")
+        candidate = observation(plan, "one", 1, "candidate", "pass")
+        baseline["artifact_check"] = artifact_check(plan, baseline, "pass")
+        candidate["artifact_check"] = artifact_check(plan, candidate, "pass")
+
+        finished = self.run_cli(plan, map(json.dumps, [baseline, candidate]))
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        report = json.loads(finished.stdout)
+        self.assertEqual(report["evidence_provenance"], "artifact-check-receipt")
+        self.assertEqual(report["paired"]["wins"], 1)
+        self.assertIn("Rubric judgments are declared", report["scope"])
+
+    def test_schema_two_requires_receipts_and_rejects_contradictory_verdicts(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1, schema_version=2)
+        for status in ("pass", "fail"):
+            with self.subTest(missing_receipt_for=status):
+                row = observation(plan, "one", 1, "candidate", status)
+                report = comparison.compare(plan, [row])
+                self.assertEqual(report["comparison_status"], "invalid")
+                self.assertIn("artifact_check is required", report["errors"][0]["reason"])
+
+        for row_status, check_status in (("pass", "fail"), ("pass", "blocked"), ("fail", "blocked"),
+                                         ("blocked", "pass"), ("blocked", "fail")):
+            with self.subTest(row_status=row_status, check_status=check_status):
+                row = observation(plan, "one", 1, "candidate", row_status)
+                row["artifact_check"] = artifact_check(plan, row, check_status)
+                report = comparison.compare(plan, [row])
+                self.assertEqual(report["comparison_status"], "invalid")
+                self.assertIsNone(report["paired"])
+                self.assertIn("status contradicts", report["errors"][0]["reason"])
+
+    def test_schema_two_counts_bound_failures_and_keeps_blockers_incomplete(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1, schema_version=2)
+        baseline = observation(plan, "one", 1, "baseline", "fail")
+        baseline["artifact_check"] = artifact_check(plan, baseline, "fail")
+        candidate = observation(plan, "one", 1, "candidate", "blocked")
+        candidate["runtime"] = None
+
+        report = comparison.compare(plan, [baseline, candidate])
+        self.assertEqual(report["comparison_status"], "incomplete")
+        self.assertEqual(report["outcomes"]["baseline"]["fail"], 1)
+        self.assertEqual(report["outcomes"]["candidate"]["blocked"], 1)
+        candidate["artifact_check"] = artifact_check(plan, candidate, "blocked")
+        self.assertEqual(comparison.compare(plan, [baseline, candidate]), report)
+
+    def test_schema_two_rejects_receipts_from_a_different_trial_or_plan(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1, schema_version=2)
+        baseline = observation(plan, "one", 1, "baseline")
+        candidate = observation(plan, "one", 1, "candidate")
+        baseline["artifact_check"] = artifact_check(plan, baseline, "pass")
+        candidate["artifact_check"] = baseline["artifact_check"]
+        replayed = comparison.compare(plan, [baseline, candidate])
+        self.assertEqual(replayed["comparison_status"], "invalid")
+        self.assertIn("artifact_check trial_id", replayed["errors"][0]["reason"])
+
+        updated_plan = deepcopy(plan)
+        updated_plan["runtime"]["settings"]["seed"] = 11
+        baseline["runtime"] = deepcopy(updated_plan["runtime"])
+        stale = comparison.compare(updated_plan, [baseline])
+        self.assertEqual(stale["comparison_status"], "invalid")
+        self.assertIn("artifact_check plan_sha256", stale["errors"][0]["reason"])
+
+    def test_schema_two_checks_receipt_shape_and_digests(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1, schema_version=2)
+        row = observation(plan, "one", 1, "candidate")
+        receipt = artifact_check(plan, row, "pass")
+        mutations = (("task_sha256", "0" * 64), ("skills_sha256", "0" * 64), ("grader_sha256", "0" * 64),
+                     ("artifact_sha256", "not a digest"), ("log_sha256", None), ("schema_version", True))
+        for field, changed in mutations:
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, field):
+                    comparison.validate_artifact_check({**receipt, field: changed}, row, plan)
+        with self.assertRaisesRegex(ValueError, "missing required fields"):
+            comparison.validate_artifact_check({key: value for key, value in receipt.items() if key != "log_sha256"},
+                                               row, plan)
+        with self.assertRaisesRegex(ValueError, "contains unknown fields"):
+            comparison.validate_artifact_check({**receipt, "extra": "value"}, row, plan)
 
 
 if __name__ == "__main__":

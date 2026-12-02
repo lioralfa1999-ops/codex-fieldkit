@@ -17,6 +17,8 @@ REQUIRED_OBSERVATION = {
     *SLOT_FIELDS, "trial_id", "task_sha256", "skills_sha256", "runtime", "status", "evidence",
 }
 OPTIONAL_OBSERVATION = {"elapsed_seconds"}
+ARTIFACT_CHECK_DIGESTS = {"plan_sha256", "task_sha256", "skills_sha256", "artifact_sha256", "grader_sha256", "log_sha256"}
+ARTIFACT_CHECK_FIELDS = {"schema_version", "trial_id", "status", *ARTIFACT_CHECK_DIGESTS}
 UNRECORDED_VALUES = {
     "?", "<unknown>", "auto", "default", "missing", "n/a", "not recorded", "null",
     "pending", "tbd", "unavailable", "unknown", "unrecorded", "unspecified",
@@ -47,6 +49,10 @@ def read_json(text):
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, allow_nan=False)
+
+
+def canonical_sha256(value):
+    return sha256(canonical(value).encode("utf-8")).hexdigest()
 
 
 def check_fields(value, label, required, optional=frozenset()):
@@ -96,8 +102,15 @@ def slot_key(row, plan):
 
 
 def validate_plan(plan):
-    check_fields(plan, "plan", {"schema_version", "cases", "repetitions", "variants", "runtime", "trials"})
-    require(type(plan["schema_version"]) is int and plan["schema_version"] == 1, "unsupported plan schema_version")
+    require(isinstance(plan, dict), "plan must be an object")
+    version = plan.get("schema_version")
+    require(type(version) is int and version in (1, 2), "unsupported plan schema_version")
+    fields = {"schema_version", "cases", "repetitions", "variants", "runtime", "trials"}
+    if version == 2:
+        fields.add("grader_sha256")
+    check_fields(plan, "plan", fields)
+    if version == 2:
+        require(is_digest(plan["grader_sha256"]), "grader_sha256 must be a lowercase SHA-256 digest")
     require(type(plan["repetitions"]) is int and plan["repetitions"] > 0, "repetitions must be a positive integer")
     require(isinstance(plan["cases"], dict) and plan["cases"], "cases must be a nonempty case-to-digest object")
     require(all(is_identifier(case) and is_digest(digest) for case, digest in plan["cases"].items()),
@@ -117,6 +130,22 @@ def validate_plan(plan):
     return validate_runtime(plan["runtime"])
 
 
+def validate_artifact_check(value, row, plan):
+    require(plan["schema_version"] == 2, "artifact_check requires plan schema_version 2")
+    check_fields(value, "artifact_check", ARTIFACT_CHECK_FIELDS)
+    require(type(value["schema_version"]) is int and value["schema_version"] == 1,
+            "unsupported artifact_check schema_version")
+    for field in sorted(ARTIFACT_CHECK_DIGESTS):
+        require(is_digest(value[field]), f"artifact_check {field} must be a lowercase SHA-256 digest")
+    for field in ("trial_id", "task_sha256", "skills_sha256"):
+        require(value[field] == row[field], f"artifact_check {field} differs from observation")
+    require(value["plan_sha256"] == canonical_sha256(plan), "artifact_check plan_sha256 differs from plan")
+    require(value["grader_sha256"] == plan["grader_sha256"], "artifact_check grader_sha256 differs from plan")
+    require(value["status"] in OUTCOMES, "artifact_check status must be pass, fail, or blocked")
+    allowed = ("pass", "fail") if row["status"] == "fail" else (row["status"],)
+    require(value["status"] in allowed, "artifact_check status contradicts observation status")
+
+
 def validate_observation(row, plan, runtime):
     require(row["task_sha256"] == plan["cases"][row["case"]], "task_sha256 differs from plan")
     require(row["skills_sha256"] == plan["variants"][row["variant"]], "skills_sha256 differs from plan")
@@ -124,6 +153,11 @@ def validate_observation(row, plan, runtime):
     require(isinstance(row["evidence"], str) and row["evidence"].strip(), "evidence must be a nonempty string")
     if row["status"] != "blocked" or row["runtime"] is not None:
         require(validate_runtime(row["runtime"]) == runtime, "runtime differs from plan")
+    if plan["schema_version"] == 2:
+        if "artifact_check" in row:
+            validate_artifact_check(row["artifact_check"], row, plan)
+        else:
+            require(row["status"] == "blocked", "artifact_check is required for pass or fail observations")
     if "elapsed_seconds" in row:
         elapsed = row["elapsed_seconds"]
         finite = type(elapsed) is int or (type(elapsed) is float and math.isfinite(elapsed))
@@ -168,6 +202,8 @@ def compare(plan, observations):
     trials = {}
     outcomes = {}
     errors = []
+    receipt_plan = plan["schema_version"] == 2
+    optional = OPTIONAL_OBSERVATION | {"artifact_check"} if receipt_plan else OPTIONAL_OBSERVATION
 
     for line, row in enumerate(observations, 1):
         key = None
@@ -175,7 +211,7 @@ def compare(plan, observations):
             require(isinstance(row, dict), "observation must be an object")
             key = slot_key(row, plan)
             require(key not in outcomes, "duplicate case, repetition, and variant")
-            check_fields(row, "observation", REQUIRED_OBSERVATION, OPTIONAL_OBSERVATION)
+            check_fields(row, "observation", REQUIRED_OBSERVATION, optional)
             trial_id = row["trial_id"]
             require(is_identifier(trial_id), "trial_id must be a nonempty identifier")
             require(trial_id in plan["trials"], "unscheduled trial_id")
@@ -223,7 +259,8 @@ def compare(plan, observations):
 
     return {
         "comparison_status": status,
-        "plan_sha256": sha256(canonical(plan).encode("utf-8")).hexdigest(),
+        "plan_sha256": canonical_sha256(plan),
+        "evidence_provenance": "artifact-check-receipt" if receipt_plan else "declared",
         "same_skill_snapshot": plan["variants"]["baseline"] == plan["variants"]["candidate"],
         "planned_pairs": len(cases) * len(repetitions),
         "evaluable_pairs": len(eligible_pairs),
@@ -233,8 +270,10 @@ def compare(plan, observations):
         "missing": missing,
         "blocked": blocked,
         "errors": errors,
-        "scope": ("Descriptive results for the declared cases and repetitions. "
-                  "Their interpretation depends on accurate and complete runtime metadata and outcome evidence."),
+        "scope": ("Descriptive results for the declared cases and repetitions. Their interpretation depends on "
+                  "accurate and complete runtime metadata and outcome evidence. "
+                  + ("Pass and fail outcomes include bound artifact checks. Rubric judgments are declared."
+                     if receipt_plan else "Outcome evidence is declared by the recorder.")),
     }
 
 

@@ -1,16 +1,22 @@
 """Prepare a paired study and format observed outcomes for compare.py."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 from random import SystemRandom
-from subprocess import CalledProcessError
+import subprocess
 import sys
 from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 
 sys.dont_write_bytecode = True
-from compare import VARIANTS, read_json as parse_json, validate_plan, validate_runtime
+from compare import (VARIANTS, canonical, read_json as parse_json, validate_artifact_check,
+                     validate_plan, validate_runtime)
 from prepare import CASES, manifest_digest, pack_from_commit, prepare_trial, snapshot
+
+
+GRADER_FILES = ("check.py", "prepare.py", "browser-check.mjs", "stream-check.mjs")
+CHECK_EXIT_CODES = {"pass": 0, "fail": 1, "blocked": 2}
 
 
 def read_json(path):
@@ -27,6 +33,11 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
+def grader_digest():
+    directory = Path(__file__).resolve().parent
+    return manifest_digest({name: sha256((directory / name).read_bytes()).hexdigest() for name in GRADER_FILES})
+
+
 def prepare(args):
     runtime = load_runtime(args.runtime)
     selected = list(dict.fromkeys(args.case))
@@ -40,8 +51,8 @@ def prepare(args):
         skill_digests = {variant: manifest_digest(snapshot(pack)) for variant, pack in packs.items()}
         if any(not (pack / "fieldkit" / "SKILL.md").is_file() for pack in packs.values()):
             raise ValueError("Both revisions must contain the Fieldkit entrypoint.")
-        plan = {"schema_version": 1, "cases": case_digests, "repetitions": args.repetitions,
-                "variants": skill_digests, "runtime": runtime}
+        plan = {"schema_version": 2, "cases": case_digests, "repetitions": args.repetitions,
+                "variants": skill_digests, "runtime": runtime, "grader_sha256": grader_digest()}
 
         parent = args.output_parent.expanduser().resolve()
         parent.mkdir(parents=True, exist_ok=True)
@@ -68,7 +79,7 @@ def prepare(args):
     print(study)
 
 
-def record(args):
+def trial_context(args):
     study = args.study.resolve()
     slots = read_json(study / "schedule.json")
     slot = slots.get(args.trial_id)
@@ -91,15 +102,61 @@ def record(args):
         raise ValueError("Trial input digests differ from its plan.")
     if snapshot(trial / "skills") != manifest["skills"]:
         raise ValueError("The trial's skill files changed during execution.")
+    location.update(trial_id=args.trial_id, task_sha256=task_digest, skills_sha256=skill_digest)
+    return trial, plan, location
+
+
+def check_trial(args):
+    trial, plan, row = trial_context(args)
+    if plan["schema_version"] != 2:
+        raise ValueError("Artifact receipts require a plan created with schema version 2.")
+    if grader_digest() != plan["grader_sha256"]:
+        raise ValueError("The checker files differ from the planned version.")
+
+    artifact = manifest_digest(snapshot(trial / "task"))
+    checker = Path(__file__).resolve().with_name("check.py")
+    command = [sys.executable, "-B", "-X", "utf8", str(checker), str(trial)]
+    if args.chrome:
+        command.extend(["--chrome", str(args.chrome.resolve())])
+    try:
+        result = subprocess.run(command, cwd=trial, capture_output=True, timeout=90)
+        log = result.stdout + result.stderr
+        status = {0: "pass", 1: "fail"}.get(result.returncode, "blocked")
+    except subprocess.TimeoutExpired as failure:
+        log = (failure.stdout or b"") + (failure.stderr or b"") + b"\nArtifact check timed out.\n"
+        status = "blocked"
+
+    if manifest_digest(snapshot(trial / "task")) != artifact or grader_digest() != plan["grader_sha256"]:
+        log += b"\nThe artifact or checker changed during execution.\n"
+        status = "blocked"
+    receipt = {"schema_version": 1, "trial_id": row["trial_id"],
+               "plan_sha256": sha256(canonical(plan).encode("utf-8")).hexdigest(),
+               "task_sha256": row["task_sha256"], "skills_sha256": row["skills_sha256"],
+               "artifact_sha256": artifact, "grader_sha256": plan["grader_sha256"],
+               "log_sha256": sha256(log).hexdigest(), "status": status}
+    (trial / "artifact-check.log").write_bytes(log)
+    write_json(trial / "artifact-check.json", receipt)
+    print(json.dumps(receipt))
+    return CHECK_EXIT_CODES[status]
+
+
+def record(args):
+    trial, plan, row = trial_context(args)
     evidence = args.evidence.strip()
     if not evidence:
         raise ValueError("Record an observed result or a concrete blocker as evidence.")
     if args.runtime is None and args.status != "blocked":
         raise ValueError("A pass or fail requires observed runtime metadata.")
     runtime = load_runtime(args.runtime) if args.runtime else None
-    row = location
-    row.update(trial_id=args.trial_id, task_sha256=task_digest, skills_sha256=skill_digest,
-               runtime=runtime, status=args.status, evidence=evidence)
+    row.update(runtime=runtime, status=args.status, evidence=evidence)
+    if plan["schema_version"] == 2 and args.status != "blocked":
+        receipt = read_json(trial / "artifact-check.json")
+        validate_artifact_check(receipt, row, plan)
+        if receipt["artifact_sha256"] != manifest_digest(snapshot(trial / "task")):
+            raise ValueError("The task files changed after the artifact check. Run the check again.")
+        if receipt["log_sha256"] != sha256((trial / "artifact-check.log").read_bytes()).hexdigest():
+            raise ValueError("The retained check log differs from the recorded artifact check.")
+        row["artifact_check"] = receipt
     line = json.dumps(row, allow_nan=False)
     if args.output:
         with args.output.open("a", encoding="utf-8", newline="\n") as stream:
@@ -121,6 +178,12 @@ def main():
     setup.add_argument("--output-parent", type=Path, default=Path(gettempdir()))
     setup.set_defaults(run=prepare)
 
+    check = commands.add_parser("check", help="Run the independent checker and bind its result to the examined artifact.")
+    check.add_argument("study", type=Path)
+    check.add_argument("trial_id")
+    check.add_argument("--chrome", type=Path, help="Chromium executable for the browser-flow case.")
+    check.set_defaults(run=check_trial)
+
     outcome = commands.add_parser("record", help="Emit one JSONL row from a completed or blocked trial.")
     outcome.add_argument("study", type=Path)
     outcome.add_argument("trial_id")
@@ -133,10 +196,10 @@ def main():
 
     args = parser.parse_args()
     try:
-        args.run(args)
-    except (CalledProcessError, KeyError, OSError, ValueError) as problem:
+        return args.run(args)
+    except (subprocess.CalledProcessError, KeyError, OSError, ValueError) as problem:
         parser.error(str(problem))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

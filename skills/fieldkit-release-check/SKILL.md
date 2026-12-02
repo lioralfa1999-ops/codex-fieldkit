@@ -20,6 +20,8 @@ Use release records, configuration, and earlier answers before asking about an u
 3. Identify a realistic recovery path and its limits. Keep application and data reversibility distinct. For a migration or another stateful change, verify compatibility with older application code and identify which steps can be rolled back safely. Record any required backup or forward recovery before a risky change.
 4. Choose smoke checks and stop signals tied to the changed behavior. Record the expected observable result for the main action and any dependency that could fail independently.
 
+During mixed-version rollout, verify compatibility of the active writer and installed readers, plus recovery from an interrupted transition. Treat migration completion and verified consumer drain as separate gates before changing the default format. Confirm the data state and consumers reached by the release in the target cohort.
+
 For a review, stop at the readiness decision and evidence. For an authorized rollout, use the project's existing release mechanism. Record its release ID, operation result, and target.
 
 ## Verify the target
@@ -30,6 +32,8 @@ For a review, stop at the readiness decision and evidence. For an authorized rol
 - If a deployment command returns an uncertain result, inspect current state and the operation record before retrying. A retry is appropriate when the prior request safely failed or the operation is idempotent.
 
 Collect identity and behavior evidence for the same route or rollout cohort. Use a health response as evidence of reachability and exercise the actual feature for its acceptance check.
+
+Bind consequential check results to the tested artifact identity and independent checker version. Before reusing evidence, confirm that the artifact bytes, input, and applicable gate match. A different artifact or a conflicting checker result requires a new check.
 
 If a report shows a healthy route or passing run for a different build, configuration, or cohort, keep that observation scoped to the recorded target. If a completion acknowledgment is missing, reconcile the operation ID and current target revision before deciding whether to retry. A timeout by itself leaves the operation outcome open.
 

@@ -29,7 +29,7 @@ class ScheduleTests(unittest.TestCase):
             entry.write_text(revision, encoding="utf-8")
             return revision
 
-        args = argparse.Namespace(case=["document-approval"], runtime=runtime, repetitions=1,
+        args = argparse.Namespace(case=["model-comparison"], runtime=runtime, repetitions=1,
                                   baseline="old-snapshot", candidate="new-snapshot", output_parent=temporary)
         with patch.object(schedule, "pack_from_commit", pack), redirect_stdout(io.StringIO()) as output:
             schedule.prepare(args)
@@ -42,6 +42,10 @@ class ScheduleTests(unittest.TestCase):
             schedule.record(args)
         return json.loads(output.getvalue())
 
+    def check(self, study, key):
+        with redirect_stdout(io.StringIO()):
+            return schedule.check_trial(argparse.Namespace(study=study, trial_id=key, chrome=None))
+
     def test_schedule_hides_variant_in_paths_and_record_uses_observed_runtime(self):
         with TemporaryDirectory() as temporary:
             study, runtime = self.make_study(Path(temporary))
@@ -52,6 +56,7 @@ class ScheduleTests(unittest.TestCase):
                                 for key in slots))
             baselines = [key for key, slot in slots.items() if slot["variant"] == "baseline"]
             candidates = [key for key, slot in slots.items() if slot["variant"] == "candidate"]
+            self.assertEqual(self.check(study, baselines[0]), 0)
             baseline = self.emit(study, baselines[0], runtime, "pass")
             blocked = self.emit(study, candidates[0], None, "blocked")
             report = compare(plan, [baseline, blocked])
@@ -61,6 +66,7 @@ class ScheduleTests(unittest.TestCase):
             changed = schedule.read_json(runtime)
             changed["settings"]["tools"] = "changed"
             schedule.write_json(runtime, changed)
+            self.assertEqual(self.check(study, candidates[0]), 0)
             drifted = self.emit(study, candidates[0], runtime, "pass")
             self.assertEqual(drifted["runtime"], changed)
             self.assertEqual(compare(plan, [baseline, drifted])["comparison_status"], "invalid")
@@ -82,11 +88,32 @@ class ScheduleTests(unittest.TestCase):
             plan = schedule.read_json(study / "plan.json")
             output = study / "observations.jsonl"
             for key in slots:
+                self.assertEqual(self.check(study, key), 0)
                 schedule.record(argparse.Namespace(study=study, trial_id=key, runtime=runtime,
                                                    status="pass", evidence="fixture ✓", output=output))
             rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
             self.assertEqual({row["trial_id"] for row in rows}, set(plan["trials"]))
             self.assertEqual(compare(plan, rows)["paired"]["both_pass"], 1)
+
+    def test_receipt_rejects_changed_artifact_and_contradictory_pass(self):
+        with TemporaryDirectory() as temporary:
+            study, runtime = self.make_study(Path(temporary))
+            key = next(iter(schedule.read_json(study / "schedule.json")))
+            with self.assertRaises(FileNotFoundError):
+                self.emit(study, key, runtime, "pass")
+            self.assertEqual(self.check(study, key), 0)
+            replay = study / key
+            (replay / "task" / "added.txt").write_text("new bytes", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "task files changed after"):
+                self.emit(study, key, runtime, "pass")
+            self.assertEqual(self.check(study, key), 1)
+            with self.assertRaises(ValueError):
+                self.emit(study, key, runtime, "pass")
+            self.assertEqual(self.emit(study, key, runtime, "fail")["artifact_check"]["status"], "fail")
+            with (replay / "artifact-check.log").open("ab") as log:
+                log.write(b"changed log")
+            with self.assertRaisesRegex(ValueError, "check log differs"):
+                self.emit(study, key, runtime, "fail")
 
     @unittest.skipUnless(shutil.which("git"), "Git is required to verify committed skill bytes")
     def test_pinned_pack_copies_git_blobs_without_checkout_conversion(self):
