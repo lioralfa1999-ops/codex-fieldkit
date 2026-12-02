@@ -56,3 +56,23 @@ Six fresh agents solved independent copies of the same local document-approval t
 This is repeated behavior on one synthetic task. The task map digest is `3d1a73284808466df4fc1505c5e30cc266762646ef7b23c7af14defa2143a64d`. The v1.2.0 and follow-up skill map digests are `923314b5f51702ccdbc34a85dfe9e7fdd1c57abc7868070ba384d081a587d9a5` and `007dbfb98d1d3654b68973bfb512305fd83e4900218c2b2451144578fc2470c0`. The solvers used the same visible prompt template, while exact model and runtime controls were unavailable. The result is descriptive and the two arms tied on this case.
 
 Release preflight also found that `git archive` on this Windows setup converted line endings. The baseline trial digest above covers those original trial bytes. Pinned studies now copy raw Git blobs. A temporary repository test verified identical committed bytes even with CRLF checkout conversion enabled.
+
+## Binding check evidence to the reviewed artifact
+
+An independent replay of the v1.3.0 calibration found a gap. All six unchanged approval artifacts failed their checker. Recording contradictory declarations could still yield three candidate wins under schema 1. Legacy comparisons now label the evidence as declared. New schema 2 schedules pin the artifact checker and retain a result and log bound to the exact final files, case, skills, and trial ID. The recorder revalidates the file and log hashes before recording an outcome.
+
+An end-to-end A/A check on the unchanged rolling-catalog fixture recorded one `both_fail` tie. The CLI rejected a declared pass over a failing check, an artifact changed after checking, and a receipt copied to the other trial. A schema 2 read-only check can establish artifact integrity. The quality of its answer remains a separate rubric judgment.
+
+## Rolling catalog across deployed reader versions
+
+The three starter tests passed. An independent checker found that the installed v1 reader rejected a converted row, mixed writes accepted values outside the legacy contract, an interruption advanced stored progress, and promotion could proceed with legacy rows remaining. The skill updates distinguish shared writer and reader limits, durable row state, and verified consumer drain.
+
+Six independent solver artifacts from the first study passed the preregistered artifact checks. The comparison exit was `1` with six runtime mismatches and paired totals withheld. The initial plan used saved thread settings (`gpt-6.2-sol`, `ultra`). The parent thread's launch activity showed `gpt-6.2-sol`, `xhigh` for each solver. The original plan was retained. A separate study with the launch settings was prepared before any of its solvers started.
+
+The replication used v1.3.0 and the pinned follow-up skills, with three fresh solvers per arm. Every launch recorded `gpt-6.2-sol` at `xhigh` and every child thread reported provider `openai`. All six artifacts passed the same five independent checks, and the comparison CLI reported three pairs in which both arms passed. The artifact evidence and launch controls matched the plan, and the solver reports supplied the additional rubric observations. This is repeatability on one local case. Hosted revision, throughput, and results on an independent set of cases remain outside this comparison.
+
+The sanitized [study plan](evidence/rolling-catalog-v1.4.0/plan.json) and [recorded outcomes](evidence/rolling-catalog-v1.4.0/observations.jsonl) reproduce the comparison summary. Exact checked task files and logs were retained locally. The records contain digests and opaque trial labels.
+
+```sh
+python evals/compare.py evals/evidence/rolling-catalog-v1.4.0/plan.json evals/evidence/rolling-catalog-v1.4.0/observations.jsonl
+```

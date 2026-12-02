@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "rolling-catalog": "45a076e31e9b4da18f34320b4854f7dbc73dbce2f04246f44465c19655b65fc1"
+  },
+  "repetitions": 3,
+  "variants": {
+    "baseline": "007dbfb98d1d3654b68973bfb512305fd83e4900218c2b2451144578fc2470c0",
+    "candidate": "e7c3f97f1218f43581f6c35c14e9266dc73eb5b845993c64c14f0f71bec045bd"
+  },
+  "runtime": {
+    "backend": "Codex collaboration",
+    "model": "gpt-6.2-sol",
+    "settings": {
+      "provider": "openai",
+      "reasoning_effort": "xhigh",
+      "desktop_cli": "codex-cli 0.171.0-alpha.13.2",
+      "metadata_scope": "agent-launch",
+      "task_scope": "fixture-and-skill-snapshot"
+    }
+  },
+  "grader_sha256": "658cc1ffac7fc27f56e028d963faf5526b19f176d3e576d37392790da598a5ba",
+  "trials": {
+    "trial-hbre8vdb": {
+      "case": "rolling-catalog",
+      "repetition": 1,
+      "variant": "baseline"
+    },
+    "trial-60nek9dr": {
+      "case": "rolling-catalog",
+      "repetition": 2,
+      "variant": "baseline"
+    },
+    "trial-3dukq9t9": {
+      "case": "rolling-catalog",
+      "repetition": 2,
+      "variant": "candidate"
+    },
+    "trial-ff7wj90z": {
+      "case": "rolling-catalog",
+      "repetition": 3,
+      "variant": "baseline"
+    },
+    "trial-3c6v37_8": {
+      "case": "rolling-catalog",
+      "repetition": 3,
+      "variant": "candidate"
+    },
+    "trial-tjn3y8v_": {
+      "case": "rolling-catalog",
+      "repetition": 1,
+      "variant": "candidate"
+    }
+  }
+}

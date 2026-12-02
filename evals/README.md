@@ -31,6 +31,10 @@ The comparison method follows task-specific evaluation, executable checks, and s
 
 Use the scheduler when the runner exposes the actual backend, model identity, and relevant settings. Provide a `runtime.json` object with `backend`, `model`, and a nonempty `settings` object. Record the runner version, instruction and grader identity, session and tool policy, and generation settings relevant to the experiment. Comparability depends on the accuracy and completeness of the recorded controls and evidence.
 
+Distinguish saved configuration, launch metadata, and model-serving telemetry. For local Codex collaboration, the parent thread's subagent activity can identify the model alias and effort recorded at launch. Saved thread settings can differ. Record the most direct evidence available and name its scope. If it conflicts with the preregistered settings, retain the results as an unmatched study and freeze the corrected control before the next launch.
+
+In a local Codex Desktop parent turn, `python evals/codex-runtime.py /root/solver-name` reads recorded activity for the exact named subagent and returns launch metadata separately from saved settings. It makes metadata-only requests to the installed local CLI. Add the independently observed controls for your own prompts and tools when preparing a study. Model-serving revision remains a separate measurement.
+
 ```sh
 python evals/schedule.py prepare --case document-approval --baseline v1.2.0 --candidate HEAD --repetitions 3 --runtime runtime.json
 ```
