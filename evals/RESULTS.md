@@ -96,3 +96,17 @@ The public [plan](evidence/publication-traffic-v1.5.0/plan.json) and [outcomes](
 ```sh
 python evals/compare.py evals/evidence/publication-traffic-v1.5.0/plan.json evals/evidence/publication-traffic-v1.5.0/observations.jsonl
 ```
+
+## Promotion evidence in a partial comparison
+
+The v1.5.0 comparator hid a confirmed gate failure when another planned trial had no observation. A local CLI calibration produced checked receipts for a passing baseline and failing candidate in the first repetition and left the second repetition unobserved. Both comparator versions returned exit `2` and withheld aggregate paired totals. v1.5.0 reported `unresolved` with no failures. The revised comparator reports `fail` for both the absolute candidate requirement and the prohibited paired regression. Regression tests also cover unrelated blockers, a missing matching baseline, and invalid evidence. A failed candidate alone is sufficient for an absolute requirement; a paired regression requires a passing baseline in the same repetition.
+
+The new synthetic archive fixture reports `4/4` green for each build on its dashboard. Reconstructing the plan gave eight baseline passes and six candidate passes, one required failure, and one missing observation. The failed verifier observed persisted undo behavior for the exact candidate. The recovery replays relied on smoke evidence, a different target, or a different recipe. The independent checker accepts a decision that preserves both the failure and the missing slot and rejects one that hides the failure behind the incomplete comparison.
+
+The solver study used three independent trials per arm. Baseline skill bytes came from `dcce6533044149f0fc9c3b361fc122d7dd79a04e` (`v1.5.0`). Candidate skill bytes came from `5a1660e63c94551e3300d81af6f2151504a2008a`. All six launches recorded `gpt-6.2-sol` at `xhigh` with Codex Desktop CLI `0.171.0-alpha.13.2` and provider `openai`. All six artifacts and their separate case rubrics passed. Both arms held promotion and preserved the original inputs. The proposed skills tied on this case, while the deterministic CLI calibration verified a behavior change in the evaluation tool. The hosted model revision, time, cost, and broader comparative benefit remain unmeasured.
+
+The sanitized [plan](evidence/promotion-v1.6.0/plan.json) and [outcomes](evidence/promotion-v1.6.0/observations.jsonl) replay the three paired trials. Solver artifacts and tool logs stay in local storage.
+
+```sh
+python evals/compare.py evals/evidence/promotion-v1.6.0/plan.json evals/evidence/promotion-v1.6.0/observations.jsonl
+```

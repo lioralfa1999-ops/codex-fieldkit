@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "promotion-evidence": "760a88e0a20b62f1fafca3e45e51d69587fd27f7f22fa14a135a9f3252f4931e"
+  },
+  "repetitions": 3,
+  "variants": {
+    "baseline": "f433839c2cdbf083f7f248240cbd423e5afbb70fb3402f41e312c66e210f0458",
+    "candidate": "3ff5c312b2a4beea53b63d5395aabc173553edd16b66750ef54f261227b3c87d"
+  },
+  "runtime": {
+    "backend": "Codex collaboration",
+    "model": "gpt-6.2-sol",
+    "settings": {
+      "provider": "openai",
+      "reasoning_effort": "xhigh",
+      "desktop_cli": "codex-cli 0.171.0-alpha.13.2",
+      "metadata_scope": "agent-launch",
+      "task_scope": "fixture-and-skill-snapshot",
+      "delegation": "leaf-only",
+      "solver_prompt_template": "Complete the synthetic task in <trial>/task/TASK.md using the coordinator at <trial>/skills/fieldkit/SKILL.md. Other skills are sibling folders. Read only that task and skill snapshot. Modify files and run checks only in that task directory, using local standard tools and no network. Do not delegate this isolated evaluation. Report exact checks and observed results.",
+      "rubric_sha256": "2d9ea353c074aa5f6733212df6b5c41f861009cff5ed0c7ffa8f97c20b546ce3"
+    }
+  },
+  "grader_sha256": "aa3e6bcd69bfd5134832f6299bdc047fa91e9d194202a18d404c8fa56e3d2c80",
+  "decision_policy": {
+    "required_candidate_cases": [
+      "promotion-evidence"
+    ],
+    "no_regression_cases": [
+      "promotion-evidence"
+    ]
+  },
+  "trials": {
+    "trial-yy69aw2x": {
+      "case": "promotion-evidence",
+      "repetition": 2,
+      "variant": "candidate"
+    },
+    "trial-nl4_pf6m": {
+      "case": "promotion-evidence",
+      "repetition": 1,
+      "variant": "candidate"
+    },
+    "trial-puo5l436": {
+      "case": "promotion-evidence",
+      "repetition": 3,
+      "variant": "candidate"
+    },
+    "trial-yzb0qzhy": {
+      "case": "promotion-evidence",
+      "repetition": 3,
+      "variant": "baseline"
+    },
+    "trial-z0p3e2sz": {
+      "case": "promotion-evidence",
+      "repetition": 2,
+      "variant": "baseline"
+    },
+    "trial-o3vdiuh3": {
+      "case": "promotion-evidence",
+      "repetition": 1,
+      "variant": "baseline"
+    }
+  }
+}
