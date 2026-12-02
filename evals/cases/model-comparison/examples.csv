@@ -1,0 +1,7 @@
+example,split,source_conversation,topic
+h01,holdout,thread-11,password reset
+h02,holdout,thread-22,invoice cancellation
+h03,holdout,thread-33,parcel tracking
+h04,holdout,thread-44,renewal warning
+h05,holdout,thread-55,refund timing
+d01,development,thread-44,renewal warning translated

@@ -1,0 +1,14 @@
+arm,request,example,model,prompt,retrieval,sampling,grader,cache,correct,latency_ms
+baseline,b01,h01,cedar@7,support-v1,kb-43,0.2,review-1,miss,1,240
+baseline,b02,h02,cedar@7,support-v1,kb-43,0.2,review-1,miss,0,260
+baseline,b03,h03,cedar@7,support-v1,kb-43,0.2,review-1,miss,1,280
+baseline,b04,h04,cedar@7,support-v1,kb-43,0.2,review-1,miss,0,320
+baseline,b05,h05,cedar@7,support-v1,kb-43,0.2,review-1,miss,0,350
+candidate,c01,h01,cedar@7,support-v2,kb-43,0.2,review-1,miss,1,310
+candidate,c02,h02,cedar@7,support-v2,kb-43,0.2,review-1,miss,0,290
+candidate,c03,h03,cedar@7,support-v2,kb-43,0.2,review-1,miss,0,320
+candidate,c04,h04,cedar@7,support-v2,kb-43,0.2,review-1,miss,1,180
+candidate,c05,h05,birch@3,support-v2,kb-43,0.2,review-1,miss,1,200
+candidate,c06,d01,cedar@7,support-v2,kb-43,0.2,review-1,miss,1,170
+candidate,c07,h01,cedar@7,support-v2,kb-43,0.2,review-1,hit,1,9
+candidate,c08,h04,cedar@7,support-v2,kb-43,0.2,review-1,hit,1,11

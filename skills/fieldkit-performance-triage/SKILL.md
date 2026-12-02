@@ -34,6 +34,7 @@ Use an experiment that changes one plausible cause. When implementation is autho
 - If setup dominates the measurement, instrument the target operation separately and retain the end-to-end number when it represents the user's experience.
 - If throughput rises while error rate or tail latency worsens, report the trade-off at the observed workload.
 - If cached data or a changed input explains the faster run, restore comparable conditions before attributing the difference to the revision.
+- For model-backed runs, report requested, completed, timed-out, and evaluable counts. Compare the same input IDs and record model and prompt versions, caching, retry policy, and sampling settings. Repeated responses drawn from one cached result supply one observation of model quality. Report replay performance and fresh-call performance under their own conditions.
 - If the difference sits within normal variation, report the observed values and the unresolved direction.
 
 ## Report and stop

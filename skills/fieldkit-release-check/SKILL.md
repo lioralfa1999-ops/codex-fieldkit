@@ -31,6 +31,8 @@ For a review, stop at the readiness decision and evidence. For an authorized rol
 
 Collect identity and behavior evidence for the same route or rollout cohort. Use a health response as evidence of reachability and exercise the actual feature for its acceptance check.
 
+If a report shows a healthy route or passing run for a different build, configuration, or cohort, keep that observation scoped to the recorded target. If a completion acknowledgment is missing, reconcile the operation ID and current target revision before deciding whether to retry. A timeout by itself leaves the operation outcome open.
+
 ## Handle a failure within scope
 
 Preserve the failing check and target evidence. Stop advancing the rollout when a release gate fails. Apply the planned recovery only when it is authorized and compatible with the actual state. Verify the recovered revision and important behavior using the same target checks.

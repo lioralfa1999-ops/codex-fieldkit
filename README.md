@@ -48,6 +48,8 @@ whether the export flow works there. Separate what you've verified by environmen
 
 Run `python -m unittest discover -s tests -v` to check skill names, router links, installation, and conflict handling. The [examples](examples/) provide small local tasks for trying behavior in Codex.
 
+For AI engineering, the coordinator can load [Model Work](skills/fieldkit/references/model-work.md) for pinned replay, independent holdouts, paired comparisons, and exact serving checks. The [behavior evaluations](evals/) exercise those decisions and check hard cases against isolated, versioned skill snapshots.
+
 When proposing a workflow change, include the prompt or task, the decision or action the skill should improve, and the evidence from a representative run. Use synthetic or shareable fixtures. [MIT License](LICENSE)
 
 If Fieldkit helps on a real task, a GitHub star helps others find it.

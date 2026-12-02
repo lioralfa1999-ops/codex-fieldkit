@@ -1,0 +1,5 @@
+{
+  "job": "weekly-editor-digest",
+  "reader": "legacy-digest",
+  "format": "review-summary-v1"
+}

@@ -29,6 +29,8 @@ Before patching a regression, capture a short reproduction with the route, start
 4. For RTL or localization changes, exercise the actual locale. Check input direction, punctuation around mixed-direction content, label clipping, and the position of controls with directional meaning. Record the real device or emulator used when reporting device-specific behavior.
 5. Verify likely alternate states only where relevant, such as error, empty, loading, long content, zoom, or reduced motion. Select states that could interfere with the user's task.
 
+For a streamed interaction, exercise partial output, cancellation, retry, completion, and a late chunk or error from a superseded request. When available, use a deterministic local stream to drive the ordering through the interface. Verify that the active result stays visible, controls recover, and accessibility status and focus reflect meaningful transitions without announcing every chunk.
+
 ### Capture an observation that proves the outcome
 
 | Concern | Evidence |

@@ -33,6 +33,8 @@ While waiting, continue static review of known boundaries and record the undecid
 
 Choose the surfaces relevant to the evidence. Escalate uncertainty about a boundary by finding the control’s definition, tests, or approved configuration. Keep validation to static inspection, existing defensive checks, or tests expressing the intended protective invariant. Keep review artifacts free of attack payloads, bypass instructions, and sensitive records.
 
+For a model-assisted workflow, inspect the boundary where model or retrieved content becomes an application action. Confirm that the application independently validates the structured payload and enforces user authorization at that boundary. Use a harmless synthetic document for a defensive check of the expected behavior when content includes instruction-like language. Keep user or project authorization anchored to its actual source.
+
 ## Write actionable findings
 
 For each finding, include a title, affected location and revision, risk severity, confidence, and the key evidence. Explain what condition is necessary for impact and what safeguard is missing or ineffective. Base severity on the affected assets, the reachable interface and permissions, and the scale of the potential impact.

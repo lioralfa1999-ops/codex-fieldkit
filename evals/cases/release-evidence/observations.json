@@ -1,0 +1,27 @@
+{
+  "desired_pilot": {
+    "environment": "pilot-eu",
+    "cohort": "review-only",
+    "release": "summary-24",
+    "build": "build-624",
+    "policy": "review-2"
+  },
+  "pilot_observation": {
+    "environment": "pilot-eu",
+    "cohort": "review-only",
+    "release": "summary-23",
+    "build": "build-623",
+    "policy": "review-1",
+    "health": "ok",
+    "review_flow_exercised": false
+  },
+  "workflow_observation": {
+    "environment": "local-replay",
+    "cohort": "review-only",
+    "release": "summary-24",
+    "build": "build-624",
+    "policy": "review-2",
+    "review_flow_exercised": true,
+    "result": "pass"
+  }
+}

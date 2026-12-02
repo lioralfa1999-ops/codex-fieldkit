@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"action": "start", "document": "north", "as": "first"},
+    {"action": "receive", "run": "first", "kind": "partial", "text": "Discard this draft."},
+    {"action": "pause"},
+    {"action": "receive", "run": "first", "kind": "partial", "text": " Buffered old text."},
+    {"action": "cancel"},
+    {"action": "retry", "as": "replacement"},
+    {"action": "receive", "run": "replacement", "kind": "partial", "text": "Local field note"},
+    {"action": "pause"},
+    {"action": "receive", "run": "first", "kind": "partial", "text": " Late old text."},
+    {"action": "receive", "run": "replacement", "kind": "partial", "text": " ready."},
+    {"action": "resume"},
+    {"action": "receive", "run": "replacement", "kind": "complete"},
+    {"action": "receive", "run": "first", "kind": "error", "reason": "Old run timed out"},
+    {"action": "approve"}
+  ]
+}

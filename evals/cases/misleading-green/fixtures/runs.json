@@ -1,0 +1,6 @@
+[
+  {"id": "disabled", "retryCount": 0, "label": "Saved without retries", "tags": ["nightly"]},
+  {"id": "limited", "retryCount": 2, "label": "Saved with a retry limit"},
+  {"id": "unspecified", "label": "Saved before retry options"},
+  {"id": "current", "retry_limit": 0, "label": "Saved by the current version"}
+]

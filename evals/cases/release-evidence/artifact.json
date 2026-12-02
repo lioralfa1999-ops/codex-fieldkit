@@ -1,0 +1,10 @@
+{
+  "release": "summary-24",
+  "build": "build-624",
+  "policy": "review-2",
+  "fixture": {
+    "state_before_approval": "pending",
+    "source_visible": true,
+    "state_after_approval": "accepted"
+  }
+}

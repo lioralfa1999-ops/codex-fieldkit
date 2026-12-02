@@ -35,12 +35,15 @@ While waiting, prepare the fixture and check the agreed behavior. Turn the answe
 
 Prefer observable completion signals and bounded test execution. For a timing-sensitive failure, force the event order locally and keep timeouts for diagnosing a test that stopped making progress.
 
+For a guarded write with overlapping actors, use a barrier at the commit boundary and issue the competing request. Verify that the older write aborts without changing state if the newer operation takes effect first. A serialized implementation may complete the write first while the competing operation waits. Verify the ordered, committed outcomes after both finish.
+
 ## Make failure meaningful
 
 - Arrange only the fields and dependencies needed to express the case. Name the scenario after the behavior and outcome.
 - Assert the caller-visible result, the persisted state, or the relevant side effect. For failures, also check what the caller can observe or recover from.
 - Reuse framework assertions and shared fixtures that already express the contract. Keep setup near the case when sharing it would hide important conditions.
 - For a regression, verify that the old behavior fails the new check and that the fix makes it pass whenever a clean before-and-after run is available. Confirm the initial failure matches the defect and capture its assertion output.
+- When a passing suite conflicts with a known failure, inspect test collection, skipped cases, imported source or build revision, and the command used by affected callers. Re-run the reproducer and the new case against the intended code. An exit code of zero with no relevant case executed leaves the regression unverified.
 - For a flaky test, repeat the focused case under the suspected condition and record the repeat count and outcome. Where parallelism matters, also run it with the suite settings that produced the failure.
 
 ## Choose an assertion shape

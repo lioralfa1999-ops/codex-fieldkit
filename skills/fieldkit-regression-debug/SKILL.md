@@ -22,6 +22,7 @@ For intermittent failures, control the variable that matters. Replace delays wit
 
 - Trace the failing observation back to the earliest boundary where actual and expected values diverge. Inspect data, state, or event order at that boundary before editing code.
 - Check the relevant differences between comparisons, including generated artifacts, dependency versions, environment, seed data, and stale build output. Change one variable at a time where isolation matters.
+- When a green check disagrees with a failing user path, resolve the path loaded by each process and compare collected cases. If a generated snapshot and live source diverge, reproduce and fix through the entry point users actually reach. Treat regeneration as a distinct step if the published artifact also needs updating.
 - Use history or a bounded bisect when a repeatable signal exists, and keep a record of revisions with incompatible fixtures or build failures. Treat the first bad revision as a lead until the mechanism is demonstrated.
 - Prefer a targeted experiment that distinguishes two plausible causes. Hold the first selection's response, complete the second selection, then release the first response and inspect which selection the normal view renders.
 

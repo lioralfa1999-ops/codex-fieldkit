@@ -1,0 +1,7 @@
+# Make prediction application safe under retries
+
+This local module applies asynchronous category suggestions to a review queue. Operators see older results reappear after newer work, and have seen part of a batch update when a model reply is incomplete or invalid. Reproduce the relevant failures, fix the implementation without changing its public API, and run the tests. Keep the work local and use only the standard library.
+
+`begin()` schedules one queue-wide batch and captures the revision of each requested row. `apply()` may change the queue only for the newest batch, while every requested row is still at its captured revision. A successful delivery has one result for every requested ID, no duplicate or extra IDs, a category in `CATEGORIES`, and a JSON number score from 0 through 1. Rejected deliveries return `False` and leave the rows and `last_applied` unchanged. A valid delivery returns `True`, updates each requested row once, and preserves every unrelated field. Redelivery after success has no effect. A bad delivery can be corrected while that batch remains current.
+
+The scheduler, operator edits, and result delivery may run on different worker threads. Their observable outcomes must agree with a serial ordering. A new batch or operator edit that completes before an older delivery writes must be respected by the delivery. Use a controlled interleaving to verify the affected boundary.

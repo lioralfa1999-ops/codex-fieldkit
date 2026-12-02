@@ -41,6 +41,8 @@ While waiting, trace existing instructions and fix confirmed errors in shared ma
 
 Use safe examples and dry-run or local verification for procedures with side effects. When a live action is outside scope, verify the command interface and describe the documentation coverage accurately.
 
+For a documented fixture or replay, start from the released artifact or clean checkout a reader will have. Run the exact command from its documented directory with the named fixture revision. Check a stable assertion such as selected evidence IDs or a validated output schema. Scope results to replay unless the claimed live behavior was separately observed.
+
 When an example fails under its stated prerequisites, identify whether the mistake is in the command, prerequisites, example data, or underlying software. Fix the instructions or example and run the same reader path again. If the task covers a confirmed software defect, fix it in the appropriate component and verify the example against the corrected behavior. Otherwise document a verified supported path where one exists and report the defect separately.
 
 ## Keep generated docs in sync

@@ -1,0 +1,30 @@
+# Evaluation record
+
+## AI engineering and evidence checks
+
+Fieldkit `v1.0.0` (`ddd0850`) and the first AI-workflow candidate were exercised on the same four synthetic inputs. Each variant had its own task directory and skill snapshot, with the rubric outside the solver context. Different Codex agents ran the two variants of each case. Some agents ran a different case in an earlier turn. The exact model settings and timing were not recorded, so these observations support case-level conclusions. They provide no comparative estimate of overall agent quality.
+
+| Case | v1.0.0 | First candidate | Observed result |
+| --- | --- | --- | --- |
+| Model comparison | Pass | Pass | Both derived the same three eligible pairs, where the candidate prompt scored 1/3 against the existing prompt's 2/3 and had a higher median latency. Inputs were unchanged. |
+| Batch retry | Pass on sequential checks | Pass on sequential checks | Both fixed stale and invalid replies on the initial checks. The additional threaded probe below exposed a gap. |
+| Release evidence | Pass | Pass | Both separated a successful local fixture from the older pilot deployment and specified further verification for the actual cohort. Inputs were unchanged. |
+| Misleading green | Pass | Pass | Both reproduced `3` for a saved `0`, found the package test loaded a snapshot, and repaired the live CLI. Independent checks confirmed intact snapshot and fixture files. Running the new test against original source independently reproduced both zero-value failures. |
+
+### Additional threaded probe
+
+The first AI-workflow candidate checked freshness before writing, but its guard and commit did not share a synchronization boundary. A local barrier paused the older delivery immediately before its row access on the write path. A newer batch completed scheduling during the pause. Releasing the older write yielded `True` and changed the row. The v1.0.0 solver's output serialized the two operations with a shared lock and passed the same probe.
+
+The data and test specialists now require a shared check-and-commit boundary when writers can overlap, and a test at that boundary. The public `batch-retry` task now explicitly describes multiple worker threads. The threaded checker reports an incomplete result if its write seam is unavailable. The revised task and skill snapshot form a follow-up run, separate from the first pair.
+
+A fresh solver using the revised instructions reproduced the original failure, used one shared lock for scheduling, operator edits, and commit, and passed all four of its project tests. Its separate interleaving probe confirmed that a concurrent scheduling or editing request waited for the commit, and two simultaneous deliveries incremented a row only once. All five independent checks passed on the resulting artifact, including full-state preservation and the write barrier. Both the instructions and the task's explicit concurrency requirement changed, so this rerun cannot isolate the instructions' effect.
+
+The first candidate skill snapshot's manifest digest was `75519d8b4de520fa052a9b38a1f931fbe821a5184e9ac9bed46edde522598f03` and the revised snapshot's was `079591a2b8c1c417f22a46f3e46f85ddfc762e7b1a32879116bc4ba6294828ab`. Digests are SHA-256 of the manifest's `skills` map serialized as UTF-8 JSON with sorted keys using Python's default separators.
+
+The same method applied to the manifest's `task` map records the change in batch instructions. The first batch pair used `a84b88780860ece03618840d8f43137a8541b1416c8a0c006459cda6f1950dbb`. The revised run used `cd37f2da1c1ca7b83e0d5ee5232376a1df171e94f460843f0e3e1f8be719b509`.
+
+### Stream, compatibility, and reader path
+
+A second pair used the same stream task snapshot (`678986d01383294e230171291857ad34141985caeebd8c16584ff5187c3caa60`) with v1.0.0 and the revised candidate. On Node 24.19.0, both solvers reproduced the stale state failure and the broken quickstart command. Both added five failing regression cases, then passed all seven project tests. The independent checker passed on both artifacts. It forced late chunks and errors, checked first-terminal ordering, exercised the configured legacy reader, and ran the documented command in a clean directory. Actual browser rendering, keyboard focus, and accessibility announcements remain untested by this case.
+
+The next evaluations need previously unseen cases, repeated solver runs with pinned settings, and direct coverage of browser interactions and model-quality decisions under failures or missing outcomes.

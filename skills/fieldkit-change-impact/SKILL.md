@@ -22,6 +22,7 @@ Use the user's stated requirements, the diff, and existing compatibility evidenc
 - Confirm that apparent references participate in a reachable path. For external consumers, a supported version, contract fixture, or interface document can show an obligation even when the consuming code is unavailable.
 - Follow to the next boundary only when the upstream change can affect it. Stop a chain where the next layer demonstrably normalizes the difference, and record the normalizing behavior.
 - For a rolling change, check both version directions that can coexist. Compare old readers with new writers and new readers with previously persisted data. Include replay, background work, or cached responses when their lifetime crosses the rollout.
+- When runtime settings affect outputs, map them as inputs to the contract. Check model or template versions, retrieval snapshots, feature flags, schema versions, and tool policy where relevant. Follow an actual cached or persisted result through dispatch and verify that an output-changing input separates or invalidates stale entries.
 
 ## Turn the map into checks
 

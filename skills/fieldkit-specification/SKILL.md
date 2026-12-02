@@ -22,6 +22,7 @@ For a missing decision, ask about the real user consequence. “On a duplicate i
 - Define an explicit preservation condition when changing an existing flow. Example: after submitting an updated RSVP, a reopen shows the new RSVP and the unchanged guest identifier.
 - Specify the environment for a target-dependent statement. Example: a completed upload is observable when the expected file and its contents are available in the authorized destination for the intended account.
 - For performance, specify a metric, unit, scenario, comparison basis, and measurement conditions. A goal word such as “fast” becomes a threshold only if the user or project supplies a basis, or they accept a proposed target.
+- For model-backed behavior, distinguish deterministic guarantees such as required fields or permissions from quality that varies across inputs. Specify representative cases, unacceptable errors, abstention or fallback behavior, and comparison conditions. Identify the decision maker for any tradeoff between quality, latency, cost, and user control.
 
 ## Keep decisions actionable
 

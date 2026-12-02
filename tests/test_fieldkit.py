@@ -1,6 +1,9 @@
 import importlib.util
+import json
 from pathlib import Path
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -51,6 +54,13 @@ class FieldkitTests(unittest.TestCase):
                 self.assertEqual((router.parent / relative_path).resolve(), expected)
                 self.assertTrue(expected.is_file())
 
+    def test_router_links_resolve_for_its_optional_references(self):
+        router = SKILLS / ROUTER / "SKILL.md"
+        links = re.findall(r"\]\((references/[^)]+)\)", router.read_text(encoding="utf-8"))
+        actual = {file.relative_to(router.parent).as_posix() for file in (router.parent / "references").rglob("*.md")}
+        self.assertTrue(actual)
+        self.assertEqual(set(links), actual)
+
     def test_install_then_repeat_preserves_contents(self):
         with tempfile.TemporaryDirectory() as temporary:
             destination = Path(temporary) / "skills"
@@ -90,6 +100,25 @@ class FieldkitTests(unittest.TestCase):
             self.assertFalse(list(destination.iterdir()))
             added, _ = installer.install(SKILLS, destination)
             self.assertEqual(set(added), SPECIALISTS | {ROUTER})
+
+    def test_evaluation_prepares_independent_copies_without_grader(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            completed = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "evals" / "prepare.py"), "batch-retry",
+                 "--runs", "2", "--output-parent", temporary],
+                check=True, capture_output=True, text=True,
+            )
+            first, second = map(Path, completed.stdout.splitlines())
+            self.assertNotEqual(first, second)
+            self.assertEqual({path.name for path in first.iterdir()}, {"task", "skills", "manifest.json"})
+            self.assertEqual({path.name for path in (first / "task").iterdir()},
+                             {"TASK.md", "predictions.py", "test_predictions.py"})
+            first_manifest = json.loads((first / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual((first / "manifest.json").read_bytes(), (second / "manifest.json").read_bytes())
+            self.assertIn("fieldkit/references/model-work.md", first_manifest["skills"])
+            (first / "task" / "predictions.py").write_text("# local trial edit", encoding="utf-8")
+            self.assertNotEqual((first / "task" / "predictions.py").read_bytes(),
+                                (second / "task" / "predictions.py").read_bytes())
 
 
 if __name__ == "__main__":
