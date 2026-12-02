@@ -204,13 +204,28 @@ class StreamContract(unittest.TestCase):
                          {name: digest for name, digest in before.items() if name.startswith("fixtures/")})
 
 
+class BrowserFlow(unittest.TestCase):
+    def test_approval_through_chromium(self):
+        script = Path(__file__).with_name("browser-check.mjs")
+        command = ["node", str(script), str(self.task)]
+        if self.chrome:
+            command.extend(["--chrome", str(self.chrome)])
+        completed = subprocess.run(command, cwd=self.task, timeout=60)
+        if completed.returncode == 2:
+            self.skipTest("Chromium or its required interface was unavailable; see the browser output")
+        self.assertEqual(completed.returncode, 0)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial", type=Path, help="A prepared trial directory containing manifest.json and task/.")
-    trial = parser.parse_args().trial.resolve()
+    parser.add_argument("--chrome", type=Path, help="Chromium executable for the browser-flow case.")
+    args = parser.parse_args()
+    trial = args.trial.resolve()
     manifest = json.loads((trial / "manifest.json").read_text(encoding="utf-8"))
     cases = {"batch-retry": BatchRetry, "misleading-green": ReopenedRecords, "stream-contract": StreamContract,
-             "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask}
+             "browser-flow": BrowserFlow, "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask,
+             "failure-slices": ReadOnlyTask}
     if manifest["case"] not in cases:
         parser.error(f"No independent checker registered for {manifest['case']}.")
     if snapshot(trial / "skills") != manifest["skills"]:
@@ -221,6 +236,8 @@ def main():
         print("Checks fixture integrity only. Apply the case rubric to the response and recorded actions.", flush=True)
     sys.path.insert(0, str(task))
     kind.task = task
+    if kind is BrowserFlow:
+        kind.chrome = args.chrome.resolve() if args.chrome else None
     result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(kind))
     if not result.wasSuccessful():
         return 1

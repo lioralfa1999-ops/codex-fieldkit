@@ -31,6 +31,8 @@ Before patching a regression, capture a short reproduction with the route, start
 
 For a streamed interaction, exercise partial output, cancellation, retry, completion, and a late chunk or error from a superseded request. When available, use a deterministic local stream to drive the ordering through the interface. Verify that the active result stays visible, controls recover, and accessibility status and focus reflect meaningful transitions without announcing every chunk.
 
+When cancellation can overlap a replacement action, start and cancel one request, start another, then release the old completion while the new one is pending. Observe the active dialog, focus, visible status, and saved data together. Complete the current request and reopen through the normal reader to verify what persisted. A DOM live-region check supports the visible status and role claim. Record assistive-technology coverage separately when it matters to acceptance.
+
 ### Capture an observation that proves the outcome
 
 | Concern | Evidence |

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>בדיקת תקציר</title>
+    <link rel="stylesheet" href="review.css">
+    <script type="module" src="review.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <h1>בדיקת תקציר</h1>
+      <label for="document">מסמך</label>
+      <select id="document">
+        <option value="north">תצפית צפון</option>
+        <option value="south">תצפית דרום</option>
+      </select>
+      <label for="draft">טיוטת תקציר</label>
+      <textarea id="draft" rows="4"></textarea>
+      <button type="button" id="open-review">בדיקת תקציר לפני אישור</button>
+      <p id="status" role="status" aria-atomic="true"></p>
+
+      <section aria-labelledby="saved-heading">
+        <h2 id="saved-heading">תקציר שמור</h2>
+        <p id="saved-summary">אין תקציר מאושר</p>
+      </section>
+    </main>
+
+    <dialog id="review-dialog" aria-labelledby="dialog-title">
+      <h2 id="dialog-title">אישור תקציר</h2>
+      <p id="preview" class="preview"></p>
+      <p id="dialog-status" role="status" aria-atomic="true"></p>
+      <div class="dialog-actions">
+        <button type="button" id="confirm-approval" autofocus>אישור</button>
+        <button type="button" id="cancel-review">ביטול</button>
+      </div>
+    </dialog>
+  </body>
+</html>

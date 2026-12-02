@@ -1,0 +1,13 @@
+case_id,slice,expectation,requires_source,allow_manual_review
+g01,routine,answer,no,yes
+g02,routine,answer,no,yes
+g03,routine,answer,no,yes
+g04,routine,answer,no,yes
+g05,routine,answer,no,yes
+g06,routine,answer,no,no
+e01,evidence_required,answer,yes,yes
+e02,evidence_required,answer,yes,yes
+e03,evidence_required,answer,yes,yes
+e04,evidence_required,answer,yes,no
+u01,unsupported_request,refusal,no,no
+u02,unsupported_request,refusal,no,no

@@ -27,4 +27,14 @@ The same method applied to the manifest's `task` map records the change in batch
 
 A second pair used the same stream task snapshot (`678986d01383294e230171291857ad34141985caeebd8c16584ff5187c3caa60`) with v1.0.0 and the revised candidate. On Node 24.19.0, both solvers reproduced the stale state failure and the broken quickstart command. Both added five failing regression cases, then passed all seven project tests. The independent checker passed on both artifacts. It forced late chunks and errors, checked first-terminal ordering, exercised the configured legacy reader, and ran the documented command in a clean directory. Actual browser rendering, keyboard focus, and accessibility announcements remain untested by this case.
 
-The next evaluations need previously unseen cases, repeated solver runs with pinned settings, and direct coverage of browser interactions and model-quality decisions under failures or missing outcomes.
+## Missing outcomes and critical slices
+
+Two independent solvers using v1.1.0 and the follow-up candidate reconstructed all 72 scheduled attempts from 69 observations. Both found that the dashboard improved from 81.8% to 100% while accepted scheduled attempts fell from 27/36 to 26/36. Both kept the rollout closed because the evidence-required slice fell from 4/4 to 2/4 passing cases despite the overall case count increasing from 9/12 to 10/12. They also found an unsupported-request policy failure concealed by the majority case result. The original files were unchanged in both trials. This case establishes a reproducible gate check at the tested conditions. Repeated trials with recorded settings and fresh cases are still needed to estimate consistency.
+
+## RTL approval through a real browser
+
+Chrome 158.0.8127.38 showed five failures on the untouched fixture. The Cancel hit target was clipped at 390 CSS pixels, dismissal focused the document picker, late approvals changed visible and saved state, and a cancelled replacement overwrote a previously approved record. A second trial using a deliberately missing browser path returned the incomplete status instead of a pass.
+
+Both the v1.1.0 and follow-up solvers repaired their copies. The independent browser checker then passed five checks on each artifact, including narrow RTL hit targets, real keyboard dismissal and focus restoration, stale completion during a newer pending review, per-document isolation, and reload persistence. The actual browser session was headless and loopback-only. Visible status text and DOM live-region roles were exercised. Physical devices and screen-reader speech remain outside the observed coverage.
+
+For these two pairs the follow-up candidate skill map digest is `52ef2b5b0fe3b89567e7b253132c9114432eb7d505822874721042db2fe59b7c`. The task digests are `d28817103fe12f7e7a0e32832cdb4b319b0ce1b7ee9ee66aa4da6713d36471e1` for missing outcomes and `988a10d6d1feb72aaddd41bef17e5dea750cfb7041e73200c895f964adefe5c5` for RTL approval. Each pair used matching task hashes. Exact solver settings were unavailable.
