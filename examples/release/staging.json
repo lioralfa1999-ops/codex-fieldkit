@@ -1,0 +1,7 @@
+{
+  "environment": "staging-simulation",
+  "last_observed_build": "b-139",
+  "last_observed_version": "1.3.9",
+  "health": "ok",
+  "download_exercised": false
+}
