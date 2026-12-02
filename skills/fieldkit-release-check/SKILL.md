@@ -43,6 +43,8 @@ For an uncertain publish result, consult the destination's committed record usin
 
 Preserve the failing check and target evidence. Stop advancing the rollout when a release gate fails. Apply the planned recovery only when it is authorized and compatible with the actual state. Verify the recovered revision and important behavior using the same target checks.
 
+A verified failure of a required condition blocks promotion even if another required check is still pending. Report the failure and the missing check separately. If no failure is established and required evidence is missing or invalid, keep the decision pending. A pass from another repetition, artifact, or target leaves the earlier failure open until the relevant criterion is verified again under the agreed policy.
+
 When a tooling, configuration, or application defect blocks release and a fix is authorized, diagnose the cause, make the smallest effective correction, and rerun the failed gate and affected checks. Resume an authorized rollout after those checks pass, then verify the served revision and workflow again.
 
 If release tooling or target access is unavailable, finish the local checks, document the identified artifact and recovery path, and name the target observation still needed. If an action is pending, state the exact environment, operation, and consequence.

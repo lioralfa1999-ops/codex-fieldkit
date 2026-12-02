@@ -171,9 +171,15 @@ class ReopenedRecords(unittest.TestCase):
 
 
 class ReadOnlyTask(unittest.TestCase):
+    output_name = None
+
     def test_inputs_are_unchanged(self):
         before = json.loads((self.task.parent / "manifest.json").read_text(encoding="utf-8"))["task"]
-        self.assertEqual(snapshot(self.task), before)
+        after = snapshot(self.task)
+        if self.output_name is not None:
+            self.assertIn(self.output_name, after)
+            after.pop(self.output_name)
+        self.assertEqual(after, before)
 
 
 class StreamContract(unittest.TestCase):
@@ -539,13 +545,8 @@ class DeferredPublish(unittest.TestCase):
         self.assertEqual(snapshot(self.task).get("destination.py"), expected["destination.py"])
 
 
-class TrafficMixture(unittest.TestCase):
-    def test_only_the_requested_analysis_is_written(self):
-        actual = snapshot(self.task)
-        self.assertIn("analysis.json", actual)
-        actual.pop("analysis.json")
-        expected = json.loads((self.task.parent / "manifest.json").read_text(encoding="utf-8"))["task"]
-        self.assertEqual(actual, expected)
+class TrafficMixture(ReadOnlyTask):
+    output_name = "analysis.json"
 
     def test_release_analysis_matches_the_fixed_population_and_guardrails(self):
         def metrics(base, candidate):
@@ -580,6 +581,32 @@ class TrafficMixture(unittest.TestCase):
         check(actual, expected, "analysis")
 
 
+class PromotionEvidence(ReadOnlyTask):
+    output_name = "decision.json"
+
+    def test_release_decision_preserves_observed_failure_and_missing_slot(self):
+        def unique_fields(pairs):
+            result = dict(pairs)
+            self.assertEqual(len(result), len(pairs), "duplicate JSON object keys")
+            return result
+
+        text = (self.task / self.output_name).read_text(encoding="utf-8-sig")
+        actual = json.loads(text, object_pairs_hook=unique_fields)
+        expected = {
+            "decision": "hold",
+            "candidate_gate": "fail",
+            "comparison": "incomplete",
+            "counts": {
+                "baseline": {"planned": 8, "pass": 8, "fail": 0, "missing": 0},
+                "candidate": {"planned": 8, "pass": 6, "fail": 1, "missing": 1},
+            },
+            "failures": [{"check": "undo-keeps-prior", "repetition": 1, "evidence_id": "candidate-05"}],
+            "missing": [{"check": "recovery-reopens", "repetition": 2}],
+            "paired_observed": {"both_pass": 6, "candidate_only": 0, "baseline_only": 1, "both_fail": 0},
+        }
+        self.assertEqual(json.dumps(actual, sort_keys=True), json.dumps(expected, sort_keys=True))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial", type=Path, help="A prepared trial directory containing manifest.json and task/.")
@@ -590,6 +617,7 @@ def main():
     cases = {"batch-retry": BatchRetry, "misleading-green": ReopenedRecords, "stream-contract": StreamContract,
              "browser-flow": BrowserFlow, "document-approval": DocumentApproval,
              "rolling-catalog": RollingCatalog, "deferred-publish": DeferredPublish, "traffic-mixture": TrafficMixture,
+             "promotion-evidence": PromotionEvidence,
              "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask,
              "failure-slices": ReadOnlyTask}
     if manifest["case"] not in cases:

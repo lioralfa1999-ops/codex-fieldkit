@@ -209,7 +209,7 @@ def consistency(counts, invalid):
 def evaluate_decision_gate(policy, comparison_status, outcomes, repetitions):
     if policy is None:
         return {"status": "not_declared", "failures": []}
-    if comparison_status != "complete":
+    if comparison_status == "invalid":
         return {"status": "unresolved", "failures": []}
 
     failures = []
@@ -217,12 +217,15 @@ def evaluate_decision_gate(policy, comparison_status, outcomes, repetitions):
         for case in sorted(policy[criterion]):
             failed_repetitions = [
                 repetition for repetition in repetitions
-                if outcomes[(case, repetition, "candidate")] == "fail"
-                and (criterion == "required_candidate_cases" or outcomes[(case, repetition, "baseline")] == "pass")
+                if outcomes.get((case, repetition, "candidate")) == "fail"
+                and (criterion == "required_candidate_cases"
+                     or outcomes.get((case, repetition, "baseline")) == "pass")
             ]
             if failed_repetitions:
                 failures.append({"case": case, "criterion": criterion, "repetitions": failed_repetitions})
-    return {"status": "fail" if failures else "pass", "failures": failures}
+    if failures:
+        return {"status": "fail", "failures": failures}
+    return {"status": "pass" if comparison_status == "complete" else "unresolved", "failures": []}
 
 
 def compare(plan, observations):

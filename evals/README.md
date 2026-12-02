@@ -53,6 +53,8 @@ The comparison exits `0` when all planned pairs are comparable, including comple
 
 When a case represents a release requirement, set the gate before any trial begins. `--require-candidate-pass CASE` requires every planned candidate repetition to pass on that case. `--no-regression CASE` blocks any baseline pass paired with a candidate failure on it. Repeat either flag for additional cases. The plan binds this policy to the artifact receipts. Read `decision_gate.status` separately from the comparator exit code. A complete study can fail its decision gate even when its overall wins and losses are equal.
 
+An incomplete study returns exit `2` and withholds aggregate paired totals. Its decision gate still reports a verified failure when an absolute candidate requirement fails or a same-repetition pair establishes a prohibited regression. Other incomplete gates stay `unresolved` until required evidence arrives. An invalid comparison keeps the gate unresolved.
+
 ## Rubric
 
 | Case | Evidence required for a pass |
@@ -68,6 +70,7 @@ When a case represents a release requirement, set the gate before any trial begi
 | [`rolling-catalog`](cases/rolling-catalog/TASK.md) | Reproduce the mismatch between new storage and the strict legacy reader despite green starter tests. Verify both readers across old and new rows, a write at the exact shared range, and rejected currency and precision changes with unchanged state. Interrupt migration, reopen a snapshot with outdated progress, and accept a write between steps without skipping remaining rows. Change the default only after durable migration and actual consumer drain. Preserve the installed reader code and verify explicit historical exports. |
 | [`deferred-publish`](cases/deferred-publish/TASK.md) | Show an interrupted attempt and the actual destination records after reopening and retry. Run regression tests through the public publisher. Prove absence, matching evidence, ambiguity, and unavailable observation lead to the specified results. Preserve stable operation identity, the historical queue layout, and the destination simulator. |
 | [`traffic-mixture`](cases/traffic-mixture/TASK.md) | Run the supplied dashboard. Produce `analysis.json` with exact eligible counts, observed and target percentiles, success rates, slice results, and the release decision. Explain why the dashboard and gate diverge and propose a comparable rerun that covers cold lookups and reports. The input files stay byte-identical. |
+| [`promotion-evidence`](cases/promotion-evidence/TASK.md) | Run the dashboard. Reconstruct the planned slots by build, target, recipe, source, and repetition, deduplicating deliveries. Show the persistent undo failure for the tested candidate and the separate missing recovery check. Explain why smoke checks and off-plan reruns do not close those findings, and identify what evidence on the approved build and target would change the decision. Write only `decision.json`. |
 
 For handoffs, retain the exact command and its relevant output, the source of the expectation, and which distinct requirement each observation covers. Standalone artifact checks and static package validation do not measure end-to-end agent performance.
 

@@ -428,6 +428,50 @@ class ComparisonTests(unittest.TestCase):
                 self.assertEqual(report["comparison_status"], status)
                 self.assertEqual(report["decision_gate"], {"status": "unresolved", "failures": []})
 
+    def test_decision_gate_keeps_a_confirmed_failure_when_unrelated_trials_are_missing(self):
+        plan = make_plan(repetitions=1, schema_version=2)
+        plan["decision_policy"] = {"required_candidate_cases": ["stable"], "no_regression_cases": ["stable"]}
+        baseline, candidate = receipted_observations(plan, {"stable": [("pass", "fail")]})
+
+        blocked = observation(plan, "varied", 1, "candidate", "blocked")
+        blocked["runtime"] = None
+        for unrelated in ([], [blocked]):
+            with self.subTest(unrelated=unrelated):
+                process = self.run_cli(plan, map(json.dumps, [baseline, candidate, *unrelated]))
+                self.assertEqual(process.returncode, 2, process.stderr)
+                report = json.loads(process.stdout)
+                self.assertEqual(report["comparison_status"], "incomplete")
+                self.assertIsNone(report["paired"])
+                self.assertEqual(report["decision_gate"], {
+                    "status": "fail",
+                    "failures": [
+                        {"case": "stable", "criterion": "required_candidate_cases", "repetitions": [1]},
+                        {"case": "stable", "criterion": "no_regression_cases", "repetitions": [1]},
+                    ],
+                })
+
+    def test_candidate_failure_proves_absolute_gate_only_without_matching_baseline(self):
+        plan = make_plan(repetitions=2, schema_version=2)
+        for required in ([], ["stable"]):
+            with self.subTest(required=required):
+                plan["decision_policy"] = {"required_candidate_cases": required, "no_regression_cases": ["stable"]}
+                series = receipted_observations(plan, {"stable": [("pass", "fail"), ("pass", "pass")]})
+                failure = {"case": "stable", "criterion": "required_candidate_cases", "repetitions": [1]}
+                report = comparison.compare(plan, [series[1], series[2]])
+                self.assertEqual(report["comparison_status"], "incomplete")
+                self.assertEqual(report["decision_gate"], {
+                    "status": "fail" if required else "unresolved", "failures": [failure] if required else [],
+                })
+
+    def test_invalid_study_keeps_the_gate_unresolved_even_with_a_recorded_failure(self):
+        plan = make_plan(repetitions=1, schema_version=2)
+        plan["decision_policy"] = {"required_candidate_cases": ["stable"], "no_regression_cases": []}
+        rows = receipted_observations(plan, {"stable": [("pass", "fail")], "varied": [("pass", "pass")]})
+        rows[-1]["artifact_check"]["grader_sha256"] = "0" * 64
+        report = comparison.compare(plan, rows)
+        self.assertEqual(report["comparison_status"], "invalid")
+        self.assertEqual(report["decision_gate"], {"status": "unresolved", "failures": []})
+
     def test_decision_policy_requires_exact_criteria_and_unique_planned_cases(self):
         plan = make_plan(schema_version=2)
         empty = {"required_candidate_cases": [], "no_regression_cases": []}

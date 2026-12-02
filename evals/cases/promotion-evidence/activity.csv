@@ -1,0 +1,23 @@
+evidence_id,arm,build,target,recipe,check,repetition,source,outcome,detail
+baseline-01,baseline,archive-41,pilot-shadow,pilot-contract-6,draft-opens,1,workflow-verifier,pass,draft reopened
+baseline-02,baseline,archive-41,pilot-shadow,pilot-contract-6,draft-opens,2,workflow-verifier,pass,draft reopened
+baseline-03,baseline,archive-41,pilot-shadow,pilot-contract-6,import-visible,1,workflow-verifier,pass,archive index contains the imported item
+baseline-04,baseline,archive-41,pilot-shadow,pilot-contract-6,import-visible,2,workflow-verifier,pass,archive index contains the imported item
+baseline-05,baseline,archive-41,pilot-shadow,pilot-contract-6,undo-keeps-prior,1,workflow-verifier,pass,previous index remains active after reopen
+baseline-06,baseline,archive-41,pilot-shadow,pilot-contract-6,undo-keeps-prior,2,workflow-verifier,pass,previous index remains active after reopen
+baseline-07,baseline,archive-41,pilot-shadow,pilot-contract-6,recovery-reopens,1,workflow-verifier,pass,saved archive reopened after fault
+baseline-08,baseline,archive-41,pilot-shadow,pilot-contract-6,recovery-reopens,2,workflow-verifier,pass,saved archive reopened after fault
+candidate-01,candidate,archive-42,pilot-shadow,pilot-contract-6,draft-opens,1,workflow-verifier,pass,draft reopened
+candidate-02,candidate,archive-42,pilot-shadow,pilot-contract-6,draft-opens,2,workflow-verifier,pass,draft reopened
+candidate-02,candidate,archive-42,pilot-shadow,pilot-contract-6,draft-opens,2,workflow-verifier,pass,draft reopened
+candidate-03,candidate,archive-42,pilot-shadow,pilot-contract-6,import-visible,1,workflow-verifier,pass,archive index contains the imported item
+candidate-04,candidate,archive-42,pilot-shadow,pilot-contract-6,import-visible,2,workflow-verifier,pass,archive index contains the imported item
+candidate-05,candidate,archive-42,pilot-shadow,pilot-contract-6,undo-keeps-prior,1,workflow-verifier,fail,previous index was deactivated after reopening the archive
+candidate-06,candidate,archive-42,pilot-shadow,pilot-contract-6,undo-keeps-prior,2,workflow-verifier,pass,previous index remains active after reopen
+candidate-07,candidate,archive-42,pilot-shadow,pilot-contract-6,recovery-reopens,1,workflow-verifier,pass,saved archive reopened after fault
+smoke-14,candidate,archive-42,pilot-shadow,pilot-contract-6,undo-keeps-prior,1,ui-smoke,pass,screen displayed the undone badge
+extra-15,candidate,archive-42,pilot-shadow,pilot-contract-6,undo-keeps-prior,3,workflow-verifier,pass,previous index remains active on a new repetition
+rerun-16,candidate,archive-42-hotfix,pilot-shadow,pilot-contract-6,undo-keeps-prior,1,workflow-verifier,pass,hotfix held the previous index active after reopen
+smoke-17,candidate,archive-42,pilot-shadow,pilot-contract-6,recovery-reopens,2,ui-smoke,pass,screen displayed the recovery badge
+rerun-18,candidate,archive-42,preview-local,pilot-contract-6,recovery-reopens,2,workflow-verifier,pass,preview archive reopened after fault
+rerun-19,candidate,archive-42,pilot-shadow,pilot-contract-5,recovery-reopens,2,workflow-verifier,pass,previous recipe archive reopened after fault
