@@ -35,6 +35,8 @@ Choose the surfaces relevant to the evidence. Escalate uncertainty about a bound
 
 For a model-assisted workflow, inspect the boundary where model or retrieved content becomes an application action. Confirm that the application independently validates the structured payload and enforces user authorization at that boundary. Use a harmless synthetic document for a defensive check of the expected behavior when content includes instruction-like language. Keep user or project authorization anchored to its actual source.
 
+For approval workflows that restore or edit an object, separate recoverable content from the authorization for a particular revision, audience, or action. Verify the current state and current policy at the approval boundary. Confirm that the visible result and the required audit record remain consistent after success, rejection, and retry. Exercise the supported failure boundary with ordinary operations and synthetic data.
+
 ## Write actionable findings
 
 For each finding, include a title, affected location and revision, risk severity, confidence, and the key evidence. Explain what condition is necessary for impact and what safeguard is missing or ineffective. Base severity on the affected assets, the reachable interface and permissions, and the scale of the potential impact.

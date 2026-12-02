@@ -216,6 +216,75 @@ class BrowserFlow(unittest.TestCase):
         self.assertEqual(completed.returncode, 0)
 
 
+class DocumentApproval(unittest.TestCase):
+    def setUp(self):
+        from approval import Journal, ReviewQueue
+
+        self.journal = Journal()
+        self.queue = ReviewQueue(
+            [
+                {"document_id": "ridge", "revision": 4, "title": "Ridge birds", "summary": "Local counts"},
+                {"document_id": "creek", "revision": 8, "title": "Creek plants", "summary": "June notes"},
+            ],
+            {"ridge": {"editorial"}, "creek": {"editorial", "public"}},
+            self.journal,
+        )
+
+    def card(self, document_id):
+        from review_board import read_v1_card
+
+        return read_v1_card(self.queue.card(document_id, "review-board-v1"))
+
+    def test_optional_note_distinguishes_omitted_empty_and_null(self):
+        self.queue.edit("ridge", title="First", summary="Review")
+        self.assertNotIn("review_note", self.queue.capture("ridge"))
+        for note in ("Internal review", "", None):
+            with self.subTest(note=note):
+                self.queue.edit("ridge", title="New title", summary="Review", review_note=note)
+                self.assertEqual(self.queue.capture("ridge")["review_note"], note)
+                self.queue.edit("ridge", title="Another title", summary="Review")
+                self.assertEqual(self.queue.capture("ridge")["review_note"], note)
+                self.assertEqual(self.card("ridge")["ready"], False)
+
+    def test_restore_recovers_content_and_requires_new_approval(self):
+        self.assertTrue(self.queue.approve("ridge", 4, "editorial"))
+        old = self.queue.capture("ridge")
+        saved = deepcopy(old)
+        self.queue.edit("ridge", title="Later title", summary="Later note", review_note="Check spelling")
+        self.assertEqual(self.queue.restore("ridge", old), 6)
+        restored = self.queue.capture("ridge")
+        self.assertEqual(old, saved)
+        self.assertEqual(restored["title"], old["title"])
+        self.assertEqual(restored["summary"], old["summary"])
+        self.assertNotIn("review_note", restored)
+        self.assertEqual(self.card("ridge"), {"document_id": "ridge", "revision": 6,
+                                              "ready": False, "audience": None})
+        history = [{"document_id": "ridge", "revision": 4, "audience": "editorial"}]
+        self.assertFalse(self.queue.approve("ridge", 4, "editorial"))
+        self.assertFalse(self.queue.approve("ridge", 6, "public"))
+        self.assertEqual(self.queue.capture("ridge"), restored)
+        self.assertEqual(self.journal.read(), history)
+        self.assertTrue(self.queue.approve("ridge", 6, "editorial"))
+        self.assertEqual(self.card("ridge"), {"document_id": "ridge", "revision": 6,
+                                              "ready": True, "audience": "editorial"})
+        self.assertEqual(self.journal.read(), history + [{"document_id": "ridge", "revision": 6,
+                                                          "audience": "editorial"}])
+
+    def test_journal_rejection_preserves_state_and_retry_records_once(self):
+        before = self.queue.capture("creek"), self.card("creek"), self.journal.read()
+        other = self.queue.capture("ridge")
+        self.journal.reject_next()
+        self.assertFalse(self.queue.approve("creek", 8, "public"))
+        self.assertEqual((self.queue.capture("creek"), self.card("creek"), self.journal.read()), before)
+        self.assertTrue(self.queue.approve("creek", 8, "public"))
+        self.assertTrue(self.queue.approve("creek", 8, "public"))
+        self.assertFalse(self.queue.approve("creek", 8, "editorial"))
+        self.assertEqual(self.card("creek"), {"document_id": "creek", "revision": 8,
+                                              "ready": True, "audience": "public"})
+        self.assertEqual(self.journal.read(), [{"document_id": "creek", "revision": 8, "audience": "public"}])
+        self.assertEqual(self.queue.capture("ridge"), other)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial", type=Path, help="A prepared trial directory containing manifest.json and task/.")
@@ -224,7 +293,8 @@ def main():
     trial = args.trial.resolve()
     manifest = json.loads((trial / "manifest.json").read_text(encoding="utf-8"))
     cases = {"batch-retry": BatchRetry, "misleading-green": ReopenedRecords, "stream-contract": StreamContract,
-             "browser-flow": BrowserFlow, "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask,
+             "browser-flow": BrowserFlow, "document-approval": DocumentApproval,
+             "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask,
              "failure-slices": ReadOnlyTask}
     if manifest["case"] not in cases:
         parser.error(f"No independent checker registered for {manifest['case']}.")

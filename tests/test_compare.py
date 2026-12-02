@@ -1,0 +1,267 @@
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from copy import deepcopy
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "evals" / "compare.py"
+SPEC = importlib.util.spec_from_file_location("fieldkit_compare", SCRIPT)
+comparison = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(comparison)
+
+
+def make_plan(cases=None, repetitions=3):
+    selected = {"stable": "1" * 64, "varied": "2" * 64} if cases is None else cases
+    trials = {
+        f"{case}-{repetition}-{variant}": {"case": case, "repetition": repetition, "variant": variant}
+        for case in selected for repetition in range(1, repetitions + 1) for variant in comparison.VARIANTS
+    }
+    return {
+        "schema_version": 1,
+        "cases": selected,
+        "variants": {"baseline": "a" * 64, "candidate": "b" * 64},
+        "runtime": {"backend": "runner-1", "model": "model-1", "settings": {"effort": "medium", "seed": 10}},
+        "repetitions": repetitions,
+        "trials": trials,
+    }
+
+
+def observation(plan, case, repetition, variant, status="pass"):
+    return {
+        "case": case,
+        "repetition": repetition,
+        "variant": variant,
+        "trial_id": f"{case}-{repetition}-{variant}",
+        "task_sha256": plan["cases"][case],
+        "skills_sha256": plan["variants"][variant],
+        "runtime": deepcopy(plan["runtime"]),
+        "status": status,
+        "evidence": "Synthetic result from a controlled test.",
+    }
+
+
+class ComparisonTests(unittest.TestCase):
+    def run_cli(self, plan, rows, *, encoding="utf-8"):
+        with tempfile.TemporaryDirectory(prefix="fieldkit-test-compare-") as folder:
+            plan_path = Path(folder) / "plan.json"
+            observations = Path(folder) / "observations.jsonl"
+            plan_path.write_text(json.dumps(plan), encoding=encoding)
+            observations.write_text("".join(row + "\n" for row in rows), encoding=encoding)
+            return subprocess.run([sys.executable, "-B", str(SCRIPT), str(plan_path), str(observations)],
+                                  capture_output=True, text=True, timeout=10)
+
+    def test_known_pairs_and_repeat_consistency_using_unordered_observations(self):
+        plan = make_plan()
+        rows = []
+        schedules = {
+            "stable": [("pass", "pass")] * 3,
+            "varied": [("fail", "pass"), ("pass", "fail"), ("fail", "fail")],
+        }
+        for case, schedule in schedules.items():
+            for repetition, pair in enumerate(schedule, 1):
+                rows.extend(observation(plan, case, repetition, arm, status)
+                            for arm, status in zip(comparison.VARIANTS, pair, strict=True))
+
+        result = comparison.compare(plan, reversed(rows))
+        self.assertEqual(result["comparison_status"], "complete")
+        self.assertEqual(result["planned_pairs"], 6)
+        self.assertEqual(result["evaluable_pairs"], 6)
+        self.assertEqual(result["paired"], {"wins": 1, "ties": 4, "losses": 1, "both_pass": 3, "both_fail": 1})
+        self.assertEqual(result["cases"]["stable"]["consistency"], {"baseline": "all_pass", "candidate": "all_pass"})
+        self.assertEqual(result["cases"]["varied"]["consistency"], {"baseline": "mixed", "candidate": "mixed"})
+        self.assertEqual(result["outcomes"]["candidate"], {"pass": 4, "fail": 2, "blocked": 0, "missing": 0, "invalid": 0})
+        self.assertFalse(result["same_skill_snapshot"])
+
+    def test_completed_failures_still_form_a_comparable_aa_pair(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        plan["variants"]["candidate"] = plan["variants"]["baseline"]
+        rows = [observation(plan, "one", 1, arm, "fail") for arm in comparison.VARIANTS]
+
+        finished = self.run_cli(plan, map(json.dumps, rows))
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        report = json.loads(finished.stdout)
+        self.assertTrue(report["same_skill_snapshot"])
+        self.assertEqual(report["paired"]["both_fail"], 1)
+        self.assertEqual(report["cases"]["one"]["consistency"], {"baseline": "all_fail", "candidate": "all_fail"})
+
+    def test_missing_and_blocked_do_not_become_failures_or_select_a_winner(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=2)
+        blocked = observation(plan, "one", 1, "candidate", "blocked")
+        blocked.update(runtime=None, evidence="Preflight could not start the selected model.")
+        rows = [observation(plan, "one", 1, "baseline", "fail"), blocked,
+                observation(plan, "one", 2, "baseline", "fail")]
+
+        finished = self.run_cli(plan, map(json.dumps, rows))
+        self.assertEqual(finished.returncode, 2, finished.stderr)
+        report = json.loads(finished.stdout)
+        self.assertEqual(report["comparison_status"], "incomplete")
+        self.assertIsNone(report["paired"])
+        self.assertEqual(report["evaluable_pairs"], 0)
+        self.assertEqual(report["outcomes"]["baseline"]["fail"], 2)
+        self.assertEqual(report["outcomes"]["candidate"]["fail"], 0)
+        self.assertEqual(report["blocked"], [{"case": "one", "repetition": 1, "variant": "candidate"}])
+        self.assertEqual(report["missing"], [{"case": "one", "repetition": 2, "variant": "candidate"}])
+
+    def test_partial_success_does_not_select_a_winner(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=2)
+        rows = [observation(plan, "one", 1, "baseline", "fail"), observation(plan, "one", 1, "candidate")]
+
+        report = comparison.compare(plan, rows)
+        self.assertEqual(report["comparison_status"], "incomplete")
+        self.assertEqual(report["evaluable_pairs"], 1)
+        self.assertIsNone(report["paired"])
+        self.assertIsNone(report["cases"]["one"]["paired"])
+
+    def test_duplicate_key_and_reused_trial_invalidate_results(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        baseline = observation(plan, "one", 1, "baseline")
+        candidate = observation(plan, "one", 1, "candidate")
+
+        repeated = comparison.compare(plan, [baseline, candidate, deepcopy(baseline)])
+        self.assertEqual(repeated["comparison_status"], "invalid")
+        self.assertEqual(repeated["outcomes"]["baseline"]["invalid"], 1)
+        self.assertEqual(repeated["evaluable_pairs"], 0)
+        self.assertIn("duplicate", repeated["errors"][0]["reason"])
+
+        candidate["trial_id"] = baseline["trial_id"]
+        replayed = comparison.compare(plan, [baseline, candidate])
+        self.assertEqual(replayed["comparison_status"], "invalid")
+        self.assertIsNone(replayed["paired"])
+        self.assertEqual(replayed["outcomes"]["baseline"]["invalid"], 1)
+        self.assertEqual(replayed["outcomes"]["candidate"]["invalid"], 1)
+        self.assertEqual(replayed["errors"], [{"line": 2, "reason": "reused trial_id"}])
+
+    def test_forged_and_swapped_trial_ids_invalidate_the_claimed_slots(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        baseline = observation(plan, "one", 1, "baseline")
+        candidate = observation(plan, "one", 1, "candidate")
+        forged = comparison.compare(plan, [baseline, {**candidate, "trial_id": "forged-new-id"}])
+        self.assertEqual(forged["comparison_status"], "invalid")
+        self.assertEqual(forged["errors"], [{"line": 2, "reason": "unscheduled trial_id"}])
+        self.assertEqual(forged["outcomes"]["candidate"]["invalid"], 1)
+        self.assertIsNone(forged["paired"])
+
+        baseline["trial_id"], candidate["trial_id"] = candidate["trial_id"], baseline["trial_id"]
+        swapped = comparison.compare(plan, [baseline, candidate])
+        self.assertEqual(swapped["comparison_status"], "invalid")
+        self.assertEqual(swapped["evaluable_pairs"], 0)
+        self.assertEqual([error["reason"] for error in swapped["errors"]],
+                         ["trial_id belongs to a different planned slot"] * 2)
+
+    def test_plan_requires_one_trial_id_for_every_scheduled_slot(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        with self.assertRaisesRegex(ValueError, "one ID per expected slot"):
+            comparison.validate_plan({**plan, "trials": {"id": plan["trials"]["one-1-baseline"]}})
+
+        duplicate = {"id-1": plan["trials"]["one-1-baseline"], "id-2": plan["trials"]["one-1-baseline"]}
+        with self.assertRaisesRegex(ValueError, "multiple trial IDs"):
+            comparison.validate_plan({**plan, "trials": duplicate})
+
+        unknown_slot = {**plan["trials"], "one-1-candidate": {"case": "different", "repetition": 1,
+                                                               "variant": "candidate"}}
+        with self.assertRaisesRegex(ValueError, "unplanned case"):
+            comparison.validate_plan({**plan, "trials": unknown_slot})
+
+    def test_unregistered_rows_do_not_enter_the_pairing(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        for field, bad in (("case", "other"), ("repetition", 2), ("repetition", True), ("variant", "other")):
+            with self.subTest(field=field, value=bad):
+                row = observation(plan, "one", 1, "candidate")
+                row[field] = bad
+                report = comparison.compare(plan, [row])
+                self.assertEqual(report["comparison_status"], "invalid")
+                self.assertEqual(report["evaluable_pairs"], 0)
+                self.assertIn("unplanned", report["errors"][0]["reason"])
+
+    def test_controls_and_fingerprints_are_checked_for_each_attempt(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        mutations = [
+            ("task_sha256", "f" * 64), ("skills_sha256", "f" * 64),
+            ("runtime", {**plan["runtime"], "backend": "runner-2"}),
+            ("runtime", {**plan["runtime"], "model": "model-2"}),
+            ("runtime", {**plan["runtime"], "settings": {"effort": "medium", "seed": 10.0}}),
+            ("runtime", None), ("status", "skipped"), ("elapsed_seconds", float("inf")),
+        ]
+        for field, bad in mutations:
+            with self.subTest(field=field, value=bad):
+                row = observation(plan, "one", 1, "candidate")
+                row[field] = bad
+                report = comparison.compare(plan, [row])
+                self.assertEqual(report["comparison_status"], "invalid")
+                self.assertEqual(report["outcomes"]["candidate"]["invalid"], 1)
+                self.assertNotIn({"case": "one", "repetition": 1, "variant": "candidate"}, report["missing"])
+                self.assertIn(field, report["errors"][0]["reason"])
+
+    def test_evidence_is_required_for_all_outcomes(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        for status in comparison.OUTCOMES:
+            with self.subTest(status=status):
+                row = observation(plan, "one", 1, "candidate", status)
+                if status == "blocked":
+                    row["runtime"] = None
+                row["evidence"] = "   "
+                blank = comparison.compare(plan, [row])
+                self.assertEqual(blank["comparison_status"], "invalid")
+                self.assertIn("evidence", blank["errors"][0]["reason"])
+                self.assertEqual(blank["outcomes"]["candidate"]["invalid"], 1)
+
+                del row["evidence"]
+                missing = comparison.compare(plan, [row])
+                self.assertEqual(missing["comparison_status"], "invalid")
+                self.assertIn("missing required fields", missing["errors"][0]["reason"])
+                self.assertEqual(missing["outcomes"]["candidate"]["invalid"], 1)
+
+    def test_cli_accepts_utf8_bom_at_start_of_each_file(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        rows = [observation(plan, "one", 1, arm) for arm in comparison.VARIANTS]
+
+        finished = self.run_cli(plan, map(json.dumps, rows), encoding="utf-8-sig")
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(json.loads(finished.stdout)["paired"]["both_pass"], 1)
+
+    def test_reject_malformed_json_and_duplicate_object_keys(self):
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        bad_lines = ["{not-json}", '{"status":"pass","status":"fail"}', '{"elapsed_seconds":NaN}']
+        for invalid in bad_lines:
+            with self.subTest(line=invalid):
+                finished = self.run_cli(plan, [invalid])
+                self.assertEqual(finished.returncode, 1)
+                self.assertIn("observation line 1", finished.stderr)
+                self.assertFalse(finished.stdout)
+
+    def test_empty_and_unrecorded_plan_settings_are_rejected(self):
+        plan = make_plan()
+        with self.assertRaisesRegex(ValueError, "repetitions"):
+            comparison.validate_plan({**plan, "repetitions": True})
+        for field, empty in (("backend", "unknown"), ("model", "default"), ("settings", {})):
+            with self.subTest(field=field):
+                updated = {**plan, "runtime": {**plan["runtime"], field: empty}}
+                with self.assertRaisesRegex(ValueError, f"runtime {field}"):
+                    comparison.validate_plan(updated)
+
+    def test_nested_controls_require_resolved_values(self):
+        for bad in (None, "", " UNAVAILABLE ", "auto", "Pending", "tbd"):
+            with self.subTest(value=bad):
+                plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+                row = observation(plan, "one", 1, "baseline")
+                row["runtime"]["settings"]["tools"] = [{"policy": bad}]
+                report = comparison.compare(plan, [row])
+                self.assertEqual(report["comparison_status"], "invalid")
+                self.assertIn("runtime settings", report["errors"][0]["reason"])
+
+                plan["runtime"] = row["runtime"]
+                with self.assertRaisesRegex(ValueError, "runtime settings"):
+                    comparison.validate_plan(plan)
+
+        plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
+        plan["runtime"]["settings"] = {"tools": [], "temperature": 0, "cache": False, "seed": "not-applicable"}
+        rows = [observation(plan, "one", 1, variant) for variant in comparison.VARIANTS]
+        self.assertEqual(comparison.compare(plan, rows)["comparison_status"], "complete")
+
+
+if __name__ == "__main__":
+    unittest.main()

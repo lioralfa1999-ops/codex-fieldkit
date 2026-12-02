@@ -38,3 +38,19 @@ Chrome 158.0.8127.38 showed five failures on the untouched fixture. The Cancel h
 Both the v1.1.0 and follow-up solvers repaired their copies. The independent browser checker then passed five checks on each artifact, including narrow RTL hit targets, real keyboard dismissal and focus restoration, stale completion during a newer pending review, per-document isolation, and reload persistence. The actual browser session was headless and loopback-only. Visible status text and DOM live-region roles were exercised. Physical devices and screen-reader speech remain outside the observed coverage.
 
 For these two pairs the follow-up candidate skill map digest is `52ef2b5b0fe3b89567e7b253132c9114432eb7d505822874721042db2fe59b7c`. The task digests are `d28817103fe12f7e7a0e32832cdb4b319b0ce1b7ee9ee66aa4da6713d36471e1` for missing outcomes and `988a10d6d1feb72aaddd41bef17e5dea750cfb7041e73200c895f964adefe5c5` for RTL approval. Each pair used matching task hashes. Exact solver settings were unavailable.
+
+## Preregistered comparison calibration
+
+The scheduler, recorder, and comparator ran end to end using the ordinary CLI on Windows with CPython 3.13.13. Two A/A studies used `v1.2.0` skill bytes and the same frozen document-approval inputs in both arms. Three pairs on identical untouched artifacts yielded three `both_fail` ties. Three pairs on identical repaired artifacts yielded three `both_pass` ties. The checker ran on each individual artifact. These are deterministic artifact and reporting controls.
+
+Removing one observation or replacing it with an evidenced pre-launch blocker returned exit `2` and withheld paired totals. A duplicate observation or a changed runtime setting returned exit `1` and withheld paired totals. Unit tests also exercise task and skill snapshot mismatches, malformed metadata, partial success, and the Windows UTF-8 BOM path.
+
+An independent review found that the first comparator accepted unplanned trial identifiers and could score rows with absent evidence. It also found that shell redirection on Windows PowerShell 5.1 produced UTF-16LE. The final protocol binds each trial identifier to its exact slot, requires evidence and resolved runtime controls, and appends UTF-8 JSONL directly from the recorder. Both A/A calibrations were rerun against the hardened schema. Windows PowerShell 5.1.26100.9818 also appended six UTF-8 rows through the recorder and produced three comparable pairs with the intended result.
+
+The available Windows Codex CLIs failed the harmless isolated launch probes before any model request. The local platform did not expose a supported pinned solver runtime in this round. The comparative CLI pipeline is verified on artifact controls. A controlled inference comparison remains unverified.
+
+## Approval and audit consistency
+
+Six fresh agents solved independent copies of the same local document-approval task. Three used v1.2.0 and three used the follow-up guidance. Each solver first reproduced failures through the normal application methods. The independent checker passed on all three artifacts in each arm. It verified omission, empty and null notes, restoration into a new pending revision without reviving historical approval, and consistent draft, journal, and strict v1 board state after rejection and retry.
+
+This is repeated behavior on one synthetic task. The task map digest is `3d1a73284808466df4fc1505c5e30cc266762646ef7b23c7af14defa2143a64d`. The v1.2.0 and follow-up skill map digests are `923314b5f51702ccdbc34a85dfe9e7fdd1c57abc7868070ba384d081a587d9a5` and `007dbfb98d1d3654b68973bfb512305fd83e4900218c2b2451144578fc2470c0`. The solvers used the same visible prompt template, while exact model and runtime controls were unavailable. The result is descriptive and the two arms tied on this case.

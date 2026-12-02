@@ -23,6 +23,7 @@ Use the user's stated requirements, the diff, and existing compatibility evidenc
 - Follow to the next boundary only when the upstream change can affect it. Stop a chain where the next layer demonstrably normalizes the difference, and record the normalizing behavior.
 - For a rolling change, check both version directions that can coexist. Compare old readers with new writers and new readers with previously persisted data. Include replay, background work, or cached responses when their lifetime crosses the rollout.
 - When runtime settings affect outputs, map them as inputs to the contract. Check model or template versions, retrieval snapshots, feature flags, schema versions, and tool policy where relevant. Follow an actual cached or persisted result through dispatch and verify that an output-changing input separates or invalidates stale entries.
+- For rollback or restore, distinguish fields copied from historical content from current metadata recalculated by the writer. Through the registered consumer, verify omitted, empty, and null field behavior when supported. Compare the whole public result and retained source data for both a successful transition and a rejected one.
 
 ## Turn the map into checks
 

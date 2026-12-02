@@ -23,6 +23,10 @@ def snapshot(root):
     }
 
 
+def manifest_digest(files):
+    return sha256(json.dumps(files, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, check=True, stdout=subprocess.PIPE).stdout
 
@@ -40,6 +44,16 @@ def pack_from_commit(revision, target):
                 outfile.parent.mkdir(parents=True, exist_ok=True)
                 outfile.write_bytes(bundle.read(entry))
     return commit
+
+
+def prepare_trial(trial, case, source, revision):
+    task = trial / "task"
+    skills = trial / "skills"
+    copytree(CASES / case, task)
+    copytree(source, skills)
+    manifest = {"case": case, "revision": revision, "task": snapshot(task), "skills": snapshot(skills)}
+    (trial / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return manifest
 
 
 def main():
@@ -65,12 +79,7 @@ def main():
 
         for _ in range(args.runs):
             trial = Path(mkdtemp(prefix=f"fieldkit-{args.case}-", dir=parent))
-            task = trial / "task"
-            skills = trial / "skills"
-            copytree(CASES / args.case, task)
-            copytree(source, skills)
-            manifest = {"case": args.case, "revision": revision, "task": snapshot(task), "skills": snapshot(skills)}
-            (trial / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+            prepare_trial(trial, args.case, source, revision)
             print(trial)
 
 

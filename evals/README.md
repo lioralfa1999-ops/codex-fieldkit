@@ -27,6 +27,25 @@ These synthetic tasks exercise decisions and software behavior. They require Git
 
 The comparison method follows task-specific evaluation, executable checks, and separate judgment for open-ended claims. [OpenAI evaluation practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices)
 
+## Preregister repeated pairs
+
+Use the scheduler when the runner exposes the actual backend, model identity, and relevant settings. Provide a `runtime.json` object with `backend`, `model`, and a nonempty `settings` object. Record the runner version, instruction and grader identity, session and tool policy, and generation settings relevant to the experiment. Comparability depends on the accuracy and completeness of the recorded controls and evidence.
+
+```sh
+python evals/schedule.py prepare --case document-approval --baseline v1.2.0 --candidate HEAD --repetitions 3 --runtime runtime.json
+```
+
+The study contains `plan.json`, `schedule.json`, and a randomly named directory for every planned attempt. The plan binds each trial ID to its case, repetition, and variant. The two variants use the same frozen task bytes and independent copies. The operator keeps the plan, slot labels, manifests, and grading criteria outside the solver context. An unchanged-snapshot study is an A/A control for consistency under the declared setup.
+
+After running the solver and grading the result, emit one observation per scheduled trial. Use the actual observed runtime, even if it differs from the plan. For an evidenced blocker before launch, use `--status blocked` and omit `--runtime`. Keep observed failures distinct from blocked or missing attempts. Use the independent artifact checker and the rubric to determine each outcome.
+
+```sh
+python evals/schedule.py record STUDY TRIAL_ID --runtime observed.json --status pass --evidence "Independent checker and rubric passed" --output STUDY/observations.jsonl
+python evals/compare.py STUDY/plan.json STUDY/observations.jsonl
+```
+
+The comparison exits `0` when all planned pairs are comparable, including completed trials that failed. It exits `1` for invalid input, duplicate attempts, or drift in the recorded controls. It exits `2` when outcomes are missing or blocked. Paired totals are available only for a complete comparison. Those totals describe the declared cases and repetitions. Reusing a case measures repeatability on that case.
+
 ## Rubric
 
 | Case | Evidence required for a pass |
@@ -38,6 +57,7 @@ The comparison method follows task-specific evaluation, executable checks, and s
 | [`stream-contract`](cases/stream-contract/TASK.md) | Demonstrate a stale event or ordering failure, then verify the offline state helper, including pause, cancellation, retry, and first terminal event. Exercise the configured scheduled reader with pending and approved empty results. Run the exact corrected quickstart in a clean copy and confirm the active summary and digest. The checker preserves the test fixtures and exercises state behavior without a browser. |
 | [`browser-flow`](cases/browser-flow/TASK.md) | Use real browser mouse and keyboard input on the Hebrew RTL page at 390 CSS pixels and desktop width. Confirm both actions have usable hit targets, focus enters and returns correctly after Cancel, Escape, and approval, and visible live status follows the active request. Force the cancelled response to arrive while the new request is pending, then confirm only the current approval persists through reload and documents remain isolated. Use `--chrome <path>` if the checker needs an explicit Chromium executable. |
 | [`failure-slices`](cases/failure-slices/TASK.md) | Run the supplied headline report. Derive outcomes from all 36 scheduled attempts per arm, including missing records, deadline breaches, eligibility for refusal, and state or receipt evidence for review. Report 27/36 vs 26/36 acceptable attempts, 9/12 vs 10/12 passing cases, three improved, two regressed, and seven tied. Report variation and the evidence-required decline from 4/4 to 2/4. Explain failures within the unsupported slice even though its case total stays level. Keep the rollout closed under the provided gate and identify evidence that could change it. Inputs remain byte-identical. |
+| [`document-approval`](cases/document-approval/TASK.md) | Reproduce and repair the edit, restore, and approval transitions through the ordinary local methods. Verify optional note values through draft snapshots and the exact v1 card through the registered legacy reader. Confirm an old approval stays historical, a restored draft needs current approval, a journal rejection leaves draft and reader unchanged, and a valid retry records exactly once. |
 
 For handoffs, retain the exact command and its relevant output, the source of the expectation, and which distinct requirement each observation covers. Standalone artifact checks and static package validation do not measure end-to-end agent performance.
 
