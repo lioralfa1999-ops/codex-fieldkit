@@ -12,10 +12,11 @@ from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 sys.dont_write_bytecode = True
 from compare import (VARIANTS, canonical, read_json as parse_json, validate_artifact_check,
                      validate_case_families, validate_plan, validate_runtime)
+from observation_log import record_observation
 from prepare import CASES, manifest_digest, pack_from_commit, prepare_trial, snapshot
 
 
-GRADER_FILES = ("check.py", "prepare.py", "browser-check.mjs", "stream-check.mjs", "pipeline-check.py")
+GRADER_FILES = ("check.py", "prepare.py", "browser-check.mjs", "stream-check.mjs", "pipeline-check.py", "resume-check.py")
 CHECK_EXIT_CODES = {"pass": 0, "fail": 1, "blocked": 2}
 
 
@@ -172,8 +173,7 @@ def record(args):
         row["artifact_check"] = receipt
     line = json.dumps(row, allow_nan=False)
     if args.output:
-        with args.output.open("a", encoding="utf-8", newline="\n") as stream:
-            stream.write(line + "\n")
+        record_observation(args.output, plan, row, line)
     else:
         print(line)
 
@@ -210,7 +210,7 @@ def main():
                          help="Observed runtime settings as JSON. Omit only for a blocker before launch.")
     outcome.add_argument("--status", required=True, choices=("pass", "fail", "blocked"))
     outcome.add_argument("--evidence", required=True, help="Observed result or a reference to its retained evidence.")
-    outcome.add_argument("--output", type=Path, help="Append UTF-8 JSONL to this file instead of standard output.")
+    outcome.add_argument("--output", type=Path, help="Record once in this UTF-8 JSONL file instead of standard output.")
     outcome.set_defaults(run=record)
 
     args = parser.parse_args()

@@ -1,0 +1,17 @@
+{
+  "plan": {
+    "study_id": "catalog-pilot",
+    "trials": ["run-a", "run-b", "run-c"]
+  },
+  "recorded": [
+    {"study_id": "catalog-pilot", "trial_id": "run-c", "status": "fail", "evidence": "held-out comparison did not pass"},
+    {"study_id": "catalog-pilot", "trial_id": "run-a", "status": "pass", "evidence": "verifier checked the café example"}
+  ],
+  "retry": {"evidence": "verifier checked the café example", "status": "pass", "trial_id": "run-a", "study_id": "catalog-pilot"},
+  "conflict": {"study_id": "catalog-pilot", "trial_id": "run-a", "status": "fail", "evidence": "a later handoff claims this was a failure"},
+  "remaining": {"study_id": "catalog-pilot", "trial_id": "run-b", "status": "blocked", "evidence": "offline input was not available"},
+  "progress": {
+    "completed_trial_ids": ["run-a", "run-b", "run-c"],
+    "status": "green"
+  }
+}

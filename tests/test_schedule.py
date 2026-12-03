@@ -1,4 +1,5 @@
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 import io
 import json
@@ -12,6 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evals"))
 from compare import compare
+import observation_log
 import prepare
 import schedule
 
@@ -47,6 +49,10 @@ class ScheduleTests(unittest.TestCase):
     def check(self, study, key):
         with redirect_stdout(io.StringIO()):
             return schedule.check_trial(argparse.Namespace(study=study, trial_id=key, chrome=None))
+
+    def record_command(self, study, key, runtime, output, evidence="fixture evidence"):
+        return [sys.executable, "-B", "-X", "utf8", schedule.__file__, "record", str(study), key,
+                "--runtime", str(runtime), "--status", "pass", "--evidence", evidence, "--output", str(output)]
 
     def test_schedule_hides_variant_in_paths_and_record_uses_observed_runtime(self):
         with TemporaryDirectory() as temporary:
@@ -123,6 +129,144 @@ class ScheduleTests(unittest.TestCase):
             report = compare(plan, rows)
             self.assertEqual(report["paired"]["both_pass"], 1)
             self.assertEqual(report["decision_gate"], {"status": "pass", "failures": []})
+
+    def test_cli_retry_and_conflict_preserve_legacy_log_bytes(self):
+        with TemporaryDirectory() as temporary:
+            study, runtime = self.make_study(Path(temporary))
+            first, second = schedule.read_json(study / "schedule.json")
+            self.assertEqual(self.check(study, first), 0)
+            self.assertEqual(self.check(study, second), 0)
+            row = self.emit(study, first, runtime, "pass")
+            for index, ending in enumerate((b"", b"\r\n")):
+                with self.subTest(ending=ending):
+                    output = study / f"observations-{index}.jsonl"
+                    old = b"\xef\xbb\xbf" + json.dumps(row, sort_keys=True).encode("utf-8") + ending
+                    output.write_bytes(old)
+                    call = self.record_command(study, first, runtime, output)
+                    replay = subprocess.run(call, capture_output=True, timeout=20)
+                    self.assertEqual(replay.returncode, 0, replay.stderr)
+                    self.assertEqual(output.read_bytes(), old)
+
+                    call = self.record_command(study, first, runtime, output, evidence="different evidence")
+                    conflict = subprocess.run(call, capture_output=True, timeout=20)
+                    self.assertNotEqual(conflict.returncode, 0)
+                    self.assertIn(b"conflicts with the saved result", conflict.stderr)
+                    self.assertEqual(output.read_bytes(), old)
+
+                    call = self.record_command(study, second, runtime, output)
+                    addition = subprocess.run(call, capture_output=True, timeout=20)
+                    self.assertEqual(addition.returncode, 0, addition.stderr)
+                    result = output.read_bytes()
+                    self.assertTrue(result.startswith(old + (b"" if ending else b"\n")))
+                    self.assertTrue(result.endswith(b"\n"))
+                    rows = [json.loads(line) for line in result.decode("utf-8-sig").splitlines()]
+                    self.assertEqual([saved["trial_id"] for saved in rows], [first, second])
+
+    def test_concurrent_cli_writers_leave_one_row_per_trial(self):
+        with TemporaryDirectory() as temporary:
+            study, runtime = self.make_study(Path(temporary))
+            first, second = schedule.read_json(study / "schedule.json")
+            self.assertEqual(self.check(study, first), 0)
+            self.assertEqual(self.check(study, second), 0)
+            output = study / "observations.jsonl"
+
+            def record(key):
+                call = self.record_command(study, key, runtime, output)
+                return subprocess.run(call, capture_output=True, timeout=20)
+
+            with ThreadPoolExecutor(max_workers=4) as workers:
+                results = list(workers.map(record, [first, second, first, second]))
+            for result in results:
+                self.assertEqual(result.returncode, 0, result.stderr)
+            rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+            self.assertCountEqual([row["trial_id"] for row in rows], [first, second])
+            self.assertEqual(compare(schedule.read_json(study / "plan.json"), rows)["comparison_status"], "complete")
+
+    def test_process_exit_releases_lock_without_removing_sidecar(self):
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "observations.jsonl"
+            lock_path = output.with_name(output.name + ".lock")
+            child_code = (
+                "import sys\n"
+                "from pathlib import Path\n"
+                "from observation_log import locked\n"
+                "with locked(Path(sys.argv[1])):\n"
+                "    print('locked', flush=True)\n"
+                "    sys.stdin.read()\n"
+            )
+            command = [sys.executable, "-B", "-X", "utf8", "-c", child_code, str(output)]
+            with subprocess.Popen(command, cwd=Path(schedule.__file__).parent, text=True, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) as holder:
+                with ThreadPoolExecutor(max_workers=1) as reader:
+                    ready = reader.submit(holder.stdout.readline)
+                    try:
+                        self.assertEqual(ready.result(timeout=10).strip(), "locked")
+                        with patch.object(observation_log, "monotonic", side_effect=(0, 6)):
+                            with self.assertRaisesRegex(TimeoutError, "observation log lock"):
+                                with observation_log.locked(output):
+                                    self.fail("Acquired the lock while the child held it")
+                    finally:
+                        if holder.poll() is None:
+                            holder.kill()
+                        holder.wait(timeout=10)
+            self.assertTrue(lock_path.is_file())
+            with observation_log.locked(output):
+                self.assertTrue(lock_path.is_file())
+
+    def test_malformed_or_duplicate_existing_log_is_never_overwritten(self):
+        with TemporaryDirectory() as temporary:
+            study, runtime = self.make_study(Path(temporary))
+            plan = schedule.read_json(study / "plan.json")
+            first, second = plan["trials"]
+            result = self.emit(study, first, None, "blocked")
+            line = (json.dumps(result) + "\n").encode("utf-8")
+            conflicting_slot = (json.dumps({**result, "trial_id": second}) + "\n").encode("utf-8")
+            output = study / "observations.jsonl"
+            args = argparse.Namespace(study=study, trial_id=second, runtime=None, status="blocked",
+                                      evidence="blocked", output=output)
+            for contents, error in ((b"\xff", "valid UTF-8"), (line + b"{", "line 2"), (b"{}\n", "line 1"),
+                                    (line + line, "duplicate trial ID"),
+                                    (line + conflicting_slot, "duplicate planned slot")):
+                with self.subTest(error=error):
+                    output.write_bytes(contents)
+                    with self.assertRaisesRegex(ValueError, error):
+                        schedule.record(args)
+                    self.assertEqual(output.read_bytes(), contents)
+
+    def test_replace_failure_leaves_previous_log_intact_and_retryable(self):
+        with TemporaryDirectory() as temporary:
+            study, runtime = self.make_study(Path(temporary))
+            first, second = schedule.read_json(study / "schedule.json")
+            output = study / "observations.jsonl"
+            row = self.emit(study, first, None, "blocked")
+            before = json.dumps(row).encode("utf-8")
+            output.write_bytes(before)
+            args = argparse.Namespace(study=study, trial_id=second, runtime=None, status="blocked",
+                                      evidence="blocked", output=output)
+            with patch.object(observation_log.os, "replace", side_effect=OSError("replacement denied")):
+                with self.assertRaisesRegex(OSError, "replacement denied"):
+                    schedule.record(args)
+            self.assertEqual(output.read_bytes(), before)
+            self.assertEqual(list(study.glob(".observations.jsonl.*.tmp")), [])
+            schedule.record(args)
+            self.assertTrue(output.read_bytes().startswith(before + b"\n"))
+
+    def test_runtime_drift_can_be_recorded_without_blocking_later_rows(self):
+        with TemporaryDirectory() as temporary:
+            study, runtime = self.make_study(Path(temporary))
+            first, second = schedule.read_json(study / "schedule.json")
+            output = study / "observations.jsonl"
+            preset = schedule.read_json(runtime)
+            changed = {**preset, "model": "different-observed-model"}
+            for key, config in ((first, changed), (second, preset)):
+                self.assertEqual(self.check(study, key), 0)
+                schedule.write_json(runtime, config)
+                schedule.record(argparse.Namespace(study=study, trial_id=key, runtime=runtime,
+                                                   status="pass", evidence="observed", output=output))
+            rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([row["runtime"] for row in rows], [changed, preset])
+            result = compare(schedule.read_json(study / "plan.json"), rows)
+            self.assertEqual(result["comparison_status"], "invalid")
 
     def test_receipt_rejects_changed_artifact_and_contradictory_pass(self):
         with TemporaryDirectory() as temporary:

@@ -668,6 +668,32 @@ class EvidencePipeline(unittest.TestCase):
                 self.assertEqual(after.get(name), before[name])
 
 
+class ResumeCheckpoint(unittest.TestCase):
+    def test_public_api_preserves_authoritative_observations(self):
+        checker = Path(__file__).with_name("resume-check.py")
+        subprocess.run([sys.executable, "-B", "-X", "utf8", str(checker), str(self.task)],
+                       cwd=self.task, check=True, timeout=30)
+
+    def test_ordinary_replay_recovers_pending_work_and_preserves_evidence(self):
+        replay = subprocess.run([sys.executable, "-B", "-X", "utf8", "replay.py"], cwd=self.task,
+                                capture_output=True, encoding="utf-8", check=True, timeout=15)
+        actual = [json.loads(line) for line in replay.stdout.splitlines()]
+        self.assertEqual(actual, [
+            {"case": "resume-retry", "retry": "already_recorded", "conflict": "rejected",
+             "ledger_unchanged": True, "saved_trial_ids": ["run-a"]},
+            {"case": "resume-pending", "pending_before": ["run-b"], "recorded": "recorded",
+             "pending_after": [], "saved_trial_ids": ["run-c", "run-a", "run-b"]},
+            {"case": "damaged-ledger", "pending": "rejected", "record": "rejected", "ledger_unchanged": True},
+        ])
+
+    def test_replay_contract_and_inputs_are_unchanged(self):
+        before = json.loads((self.task.parent / "manifest.json").read_text(encoding="utf-8"))["task"]
+        after = snapshot(self.task)
+        for name in ("TASK.md", "contract.md", "fixture.json", "replay.py"):
+            with self.subTest(name=name):
+                self.assertEqual(after.get(name), before[name])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial", type=Path, help="A prepared trial directory containing manifest.json and task/.")
@@ -680,6 +706,7 @@ def main():
              "rolling-catalog": RollingCatalog, "deferred-publish": DeferredPublish, "traffic-mixture": TrafficMixture,
              "promotion-evidence": PromotionEvidence, "evidence-pipeline": EvidencePipeline,
              "family-evidence": FamilyEvidence,
+             "resume-checkpoint": ResumeCheckpoint,
              "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask,
              "failure-slices": ReadOnlyTask}
     if manifest["case"] not in cases:
