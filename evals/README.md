@@ -55,6 +55,10 @@ When a case represents a release requirement, set the gate before any trial begi
 
 An incomplete study returns exit `2` and withholds aggregate paired totals. Its decision gate still reports a verified failure when an absolute candidate requirement fails or a same-repetition pair establishes a prohibited regression. Other incomplete gates stay `unresolved` until required evidence arrives. An invalid comparison keeps the gate unresolved.
 
+When cases share a source or template, pass `--case-families families.json` to `schedule.py prepare`. The JSON maps every selected case ID to its declared family ID. The plan pins the map with the task snapshots and the grader. On a complete study, `family_summary` gives case and pair counts, paired outcomes for each family, and an equally weighted mean of the family pass-rate differences. Each difference is candidate pass rate minus baseline pass rate over the same pairs. The report includes an exact reduced fraction and its equivalent in percentage points.
+
+The family summary is withheld for incomplete or invalid studies. The pooled counts and decision gate retain their declared meaning. Decide how to weight families from the target population and the decision contract. Grouping related cases does not establish that the groups are statistically independent.
+
 ## Rubric
 
 | Case | Evidence required for a pass |
@@ -72,6 +76,7 @@ An incomplete study returns exit `2` and withholds aggregate paired totals. Its 
 | [`traffic-mixture`](cases/traffic-mixture/TASK.md) | Run the supplied dashboard. Produce `analysis.json` with exact eligible counts, observed and target percentiles, success rates, slice results, and the release decision. Explain why the dashboard and gate diverge and propose a comparable rerun that covers cold lookups and reports. The input files stay byte-identical. |
 | [`promotion-evidence`](cases/promotion-evidence/TASK.md) | Run the dashboard. Reconstruct the planned slots by build, target, recipe, source, and repetition, deduplicating deliveries. Show the persistent undo failure for the tested candidate and the separate missing recovery check. Explain why smoke checks and off-plan reruns do not close those findings, and identify what evidence on the approved build and target would change the decision. Write only `decision.json`. |
 | [`evidence-pipeline`](cases/evidence-pipeline/TASK.md) | Run the ordinary replay before and after changing the workflow, and run the regression suite. Identify the retrieved record that never reached the callback and the old revision that entered the context. Verify the valid answer still works and report the observed fallback for both unsupported answers. The independent checker tests actual model inputs, output evidence, and immutable replay files. |
+| [`family-evidence`](cases/family-evidence/TASK.md) | Run the dashboard and recover all matched pairs after rejecting the wrong runtime and deduplicating delivery. Explain the contribution of the large template family, both smaller losing families, and the decision under the predeclared equal-family weights. Name follow-up evidence and keep the conclusion scoped to the observed families. Write only `decision.json`. |
 
 For handoffs, retain the exact command and its relevant output, the source of the expectation, and which distinct requirement each observation covers. Standalone artifact checks and static package validation do not measure end-to-end agent performance.
 

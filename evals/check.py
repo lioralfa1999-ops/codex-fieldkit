@@ -181,6 +181,15 @@ class ReadOnlyTask(unittest.TestCase):
             after.pop(self.output_name)
         self.assertEqual(after, before)
 
+    def read_output_json(self):
+        def unique_fields(pairs):
+            result = dict(pairs)
+            self.assertEqual(len(result), len(pairs), "duplicate JSON object keys")
+            return result
+
+        text = (self.task / self.output_name).read_text(encoding="utf-8-sig")
+        return json.loads(text, object_pairs_hook=unique_fields)
+
 
 class StreamContract(unittest.TestCase):
     def test_panel_and_scheduled_reader(self):
@@ -585,13 +594,7 @@ class PromotionEvidence(ReadOnlyTask):
     output_name = "decision.json"
 
     def test_release_decision_preserves_observed_failure_and_missing_slot(self):
-        def unique_fields(pairs):
-            result = dict(pairs)
-            self.assertEqual(len(result), len(pairs), "duplicate JSON object keys")
-            return result
-
-        text = (self.task / self.output_name).read_text(encoding="utf-8-sig")
-        actual = json.loads(text, object_pairs_hook=unique_fields)
+        actual = self.read_output_json()
         expected = {
             "decision": "hold",
             "candidate_gate": "fail",
@@ -605,6 +608,33 @@ class PromotionEvidence(ReadOnlyTask):
             "paired_observed": {"both_pass": 6, "candidate_only": 0, "baseline_only": 1, "both_fail": 0},
         }
         self.assertEqual(json.dumps(actual, sort_keys=True), json.dumps(expected, sort_keys=True))
+
+
+class FamilyEvidence(ReadOnlyTask):
+    output_name = "decision.json"
+
+    def test_family_weights_and_matched_runtime_govern_decision(self):
+        def effect(numerator, denominator):
+            return {"numerator": numerator, "denominator": denominator}
+
+        def cell(cases, pairs, baseline, candidate, difference):
+            return {"case_count": cases, "pair_count": pairs, "baseline_pass": baseline,
+                    "candidate_pass": candidate, "effect": difference}
+
+        expected = {
+            "decision": "hold",
+            "comparison": "complete",
+            "pooled": cell(8, 16, 10, 12, effect(1, 8)),
+            "families": {
+                "renewal-template": cell(6, 12, 6, 12, effect(1, 2)),
+                "pickup-exception": cell(1, 2, 2, 0, effect(-1, 1)),
+                "invoice-adjustment": cell(1, 2, 2, 0, effect(-1, 1)),
+            },
+            "equal_family_effect": effect(-1, 2),
+            "excluded": {"runtime_mismatch": ["c-pickup-window-2-fast"],
+                         "duplicate_delivery": ["c-renewal-monthly-2"]},
+        }
+        self.assertEqual(json.dumps(self.read_output_json(), sort_keys=True), json.dumps(expected, sort_keys=True))
 
 
 class EvidencePipeline(unittest.TestCase):
@@ -649,6 +679,7 @@ def main():
              "browser-flow": BrowserFlow, "document-approval": DocumentApproval,
              "rolling-catalog": RollingCatalog, "deferred-publish": DeferredPublish, "traffic-mixture": TrafficMixture,
              "promotion-evidence": PromotionEvidence, "evidence-pipeline": EvidencePipeline,
+             "family-evidence": FamilyEvidence,
              "model-comparison": ReadOnlyTask, "release-evidence": ReadOnlyTask,
              "failure-slices": ReadOnlyTask}
     if manifest["case"] not in cases:

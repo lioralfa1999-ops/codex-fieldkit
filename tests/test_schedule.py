@@ -17,7 +17,7 @@ import schedule
 
 
 class ScheduleTests(unittest.TestCase):
-    def make_study(self, temporary):
+    def make_study(self, temporary, case_families=None):
         runtime = temporary / "runtime.json"
         schedule.write_json(runtime, {
             "backend": "test-harness", "model": "fixture-runner", "settings": {"tools": "local"},
@@ -31,7 +31,8 @@ class ScheduleTests(unittest.TestCase):
 
         args = argparse.Namespace(case=["model-comparison"], runtime=runtime, repetitions=1,
                                   baseline="old-snapshot", candidate="new-snapshot", output_parent=temporary,
-                                  require_candidate_pass=["model-comparison"], no_regression=["model-comparison"])
+                                  require_candidate_pass=["model-comparison"], no_regression=["model-comparison"],
+                                  case_families=case_families)
         with patch.object(schedule, "pack_from_commit", pack), redirect_stdout(io.StringIO()) as output:
             schedule.prepare(args)
         return Path(output.getvalue().strip()), runtime
@@ -53,6 +54,7 @@ class ScheduleTests(unittest.TestCase):
             slots = schedule.read_json(study / "schedule.json")
             plan = schedule.read_json(study / "plan.json")
             self.assertEqual(len(slots), 2)
+            self.assertNotIn("case_families", plan)
             self.assertTrue(all(key.startswith("trial-") and "baseline" not in key and "candidate" not in key
                                 for key in slots))
             baselines = [key for key, slot in slots.items() if slot["variant"] == "baseline"]
@@ -71,6 +73,30 @@ class ScheduleTests(unittest.TestCase):
             drifted = self.emit(study, candidates[0], runtime, "pass")
             self.assertEqual(drifted["runtime"], changed)
             self.assertEqual(compare(plan, [baseline, drifted])["comparison_status"], "invalid")
+
+    def test_case_family_file_is_pinned_in_prepared_study(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            family_file = root / "families.json"
+            families = {"model-comparison": "shared-template"}
+            schedule.write_json(family_file, families)
+            study, runtime = self.make_study(root, family_file)
+            self.assertEqual(schedule.read_json(study / "plan.json")["case_families"], families)
+
+            key = next(iter(schedule.read_json(study / "schedule.json")))
+            self.assertEqual(self.check(study, key), 0)
+            schedule.write_json(family_file, {"model-comparison": "changed-external-label"})
+            self.assertEqual(self.emit(study, key, runtime, "pass")["status"], "pass")
+            self.assertEqual(schedule.read_json(study / "plan.json")["case_families"], families)
+
+    def test_incorrect_case_family_file_is_rejected_before_scheduling_trials(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            family_file = root / "families.json"
+            schedule.write_json(family_file, {"other-case": "shared-template"})
+            with self.assertRaisesRegex(ValueError, "case_families"):
+                self.make_study(root, family_file)
+            self.assertEqual(list(root.glob("fieldkit-study-*")), [])
 
     def test_record_rejects_changed_pack_and_missing_observed_runtime(self):
         with TemporaryDirectory() as temporary:

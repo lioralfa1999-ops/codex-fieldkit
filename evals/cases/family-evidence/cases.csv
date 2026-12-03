@@ -1,0 +1,9 @@
+case_id,family
+renewal-monthly,renewal-template
+renewal-annual,renewal-template
+renewal-team,renewal-template
+renewal-trial,renewal-template
+renewal-reminder,renewal-template
+renewal-paused,renewal-template
+pickup-window,pickup-exception
+invoice-correction,invoice-adjustment

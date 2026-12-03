@@ -104,6 +104,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(result["cases"]["varied"]["consistency"], {"baseline": "mixed", "candidate": "mixed"})
         self.assertEqual(result["outcomes"]["candidate"], {"pass": 4, "fail": 2, "blocked": 0, "missing": 0, "invalid": 0})
         self.assertFalse(result["same_skill_snapshot"])
+        self.assertNotIn("family_summary", result)
 
     def test_completed_failures_still_form_a_comparable_aa_pair(self):
         plan = make_plan(cases={"one": "1" * 64}, repetitions=1)
@@ -501,6 +502,89 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(report["comparison_status"], "invalid")
         self.assertEqual(report["decision_gate"], {"status": "unresolved", "failures": []})
         self.assertIn("artifact_check plan_sha256", report["errors"][0]["reason"])
+
+    def test_equal_family_weighting_can_reverse_the_pooled_effect(self):
+        related = {f"case-{number}": [("fail", "pass")] for number in range(6)}
+        schedules = {**related, "review": [("pass", "fail")], "recovery": [("pass", "fail")]}
+        plan = make_plan(cases={case: "1" * 64 for case in schedules}, repetitions=1, schema_version=2)
+        plan["case_families"] = {**dict.fromkeys(related, "shared"), "review": "review", "recovery": "recovery"}
+        rows = receipted_observations(plan, schedules)
+
+        completed = self.run_cli(plan, map(json.dumps, reversed(rows)))
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        report = json.loads(completed.stdout)
+        self.assertEqual(report["evaluable_pairs"], 8)
+        self.assertEqual(report["paired"], {"wins": 6, "ties": 0, "losses": 2, "both_pass": 0, "both_fail": 0})
+        summary = report["family_summary"]
+        self.assertEqual(summary["case_count"], 8)
+        self.assertEqual(summary["family_count"], 3)
+        self.assertEqual(summary["families"]["shared"], {
+            "case_count": 6, "pair_count": 6,
+            "paired": {"wins": 6, "ties": 0, "losses": 0, "both_pass": 0, "both_fail": 0},
+            "pass_rate_difference": {"numerator": 1, "denominator": 1, "percentage_points": 100.0},
+        })
+        negative = {"numerator": -1, "denominator": 1, "percentage_points": -100.0}
+        self.assertEqual(summary["families"]["review"]["pass_rate_difference"], negative)
+        self.assertEqual(summary["families"]["recovery"]["pass_rate_difference"], negative)
+        self.assertEqual(summary["equal_family_pass_rate_difference"],
+                         {"numerator": -1, "denominator": 3, "percentage_points": float(-100 / 3)})
+
+    def test_family_difference_counts_ties_and_repetitions_in_the_denominator(self):
+        plan = make_plan(repetitions=3, schema_version=2)
+        plan["case_families"] = {"stable": "common", "varied": "common"}
+        rows = receipted_observations(plan, {
+            "stable": [("fail", "pass"), ("pass", "pass"), ("fail", "fail")],
+            "varied": [("pass", "pass"), ("fail", "pass"), ("pass", "fail")],
+        })
+
+        summary = comparison.compare(plan, rows)["family_summary"]
+        self.assertEqual(summary["families"]["common"]["pair_count"], 6)
+        self.assertEqual(summary["equal_family_pass_rate_difference"],
+                         {"numerator": 1, "denominator": 6, "percentage_points": float(100 / 6)})
+
+    def test_family_summary_is_withheld_for_incomplete_and_invalid_studies(self):
+        plan = make_plan(repetitions=1, schema_version=2)
+        plan["case_families"] = {"stable": "workflow", "varied": "separate"}
+        plan["decision_policy"] = {"required_candidate_cases": ["stable"], "no_regression_cases": []}
+        rows = receipted_observations(plan, {"stable": [("pass", "fail")], "varied": [("pass", "pass")]})
+        missing = comparison.compare(plan, rows[:-1])
+        self.assertEqual(missing["comparison_status"], "incomplete")
+        self.assertEqual(missing["decision_gate"]["status"], "fail")
+        self.assertIsNone(missing["family_summary"])
+
+        blocked = observation(plan, "varied", 1, "candidate", "blocked")
+        blocked["runtime"] = None
+        incomplete = comparison.compare(plan, [*rows[:-1], blocked])
+        self.assertEqual(incomplete["comparison_status"], "incomplete")
+        self.assertEqual(incomplete["decision_gate"]["status"], "fail")
+        self.assertIsNone(incomplete["family_summary"])
+
+        invalid = comparison.compare(plan, [*rows, rows[-1]])
+        self.assertEqual(invalid["comparison_status"], "invalid")
+        self.assertEqual(invalid["decision_gate"]["status"], "unresolved")
+        self.assertIsNone(invalid["family_summary"])
+
+    def test_family_assignment_must_cover_planned_cases_exactly(self):
+        plan = make_plan(schema_version=2)
+        valid = {"stable": "common", "varied": "common"}
+        for assignment in (None, [], {}, {"stable": "common"}, {**valid, "other": "family"},
+                           {**valid, "stable": ""}, {**valid, "stable": " family"},
+                           {**valid, "stable": "family "}, {**valid, "stable": True},
+                           {**valid, "stable": ["family"]}):
+            with self.subTest(assignment=assignment), self.assertRaisesRegex(ValueError, "case_families"):
+                comparison.validate_plan({**plan, "case_families": assignment})
+        with self.assertRaisesRegex(ValueError, "contains unknown fields"):
+            comparison.validate_plan({**make_plan(), "case_families": valid})
+
+    def test_family_assignment_is_bound_to_artifact_receipts(self):
+        plan = make_plan(repetitions=1, schema_version=2)
+        plan["case_families"] = {"stable": "workflow", "varied": "workflow"}
+        rows = receipted_observations(plan, {"stable": [("pass", "pass")], "varied": [("pass", "pass")]})
+        revised = {**plan, "case_families": {**plan["case_families"], "varied": "independent"}}
+        report = comparison.compare(revised, rows)
+        self.assertEqual(report["comparison_status"], "invalid")
+        self.assertIn("artifact_check plan_sha256", report["errors"][0]["reason"])
+        self.assertIsNone(report["family_summary"])
 
 
 if __name__ == "__main__":

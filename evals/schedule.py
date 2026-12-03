@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 
 sys.dont_write_bytecode = True
 from compare import (VARIANTS, canonical, read_json as parse_json, validate_artifact_check,
-                     validate_plan, validate_runtime)
+                     validate_case_families, validate_plan, validate_runtime)
 from prepare import CASES, manifest_digest, pack_from_commit, prepare_trial, snapshot
 
 
@@ -43,6 +43,10 @@ def prepare(args):
     selected = list(dict.fromkeys(args.case))
     if len(selected) != len(args.case):
         raise ValueError("Choose each case once and use --repetitions to repeat it.")
+    case_families = None
+    if args.case_families is not None:
+        case_families = read_json(args.case_families)
+        validate_case_families(case_families, selected)
     decision_policy = {"required_candidate_cases": args.require_candidate_pass,
                        "no_regression_cases": args.no_regression}
     for names in decision_policy.values():
@@ -58,6 +62,8 @@ def prepare(args):
             raise ValueError("Both revisions must contain the Fieldkit entrypoint.")
         plan = {"schema_version": 2, "cases": case_digests, "repetitions": args.repetitions,
                 "variants": skill_digests, "runtime": runtime, "grader_sha256": grader_digest()}
+        if case_families is not None:
+            plan["case_families"] = case_families
         if any(decision_policy.values()):
             plan["decision_policy"] = decision_policy
 
@@ -181,6 +187,8 @@ def main():
     setup.add_argument("--baseline", required=True, help="Baseline Git revision.")
     setup.add_argument("--candidate", required=True, help="Candidate Git revision.")
     setup.add_argument("--repetitions", type=int, default=3, choices=range(1, 21), metavar="1-20")
+    setup.add_argument("--case-families", type=Path, metavar="JSON",
+                       help="Pin a JSON map from each selected case to a family identifier.")
     setup.add_argument("--require-candidate-pass", action="append", default=[], metavar="CASE",
                        help="Require every candidate repetition to pass for this case. Repeat for more cases.")
     setup.add_argument("--no-regression", action="append", default=[], metavar="CASE",

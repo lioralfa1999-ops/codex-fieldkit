@@ -1,7 +1,8 @@
 """Audit a preregistered Fieldkit comparison and report measured pairs as JSON."""
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
+from fractions import Fraction
 from hashlib import sha256
 import json
 import math
@@ -102,6 +103,12 @@ def slot_key(row, plan):
     return case, repetition, variant
 
 
+def validate_case_families(case_families, planned_cases):
+    check_fields(case_families, "case_families", set(planned_cases))
+    require(all(is_identifier(family) for family in case_families.values()),
+            "case_families values must be nonempty trimmed family identifiers")
+
+
 def validate_plan(plan):
     require(isinstance(plan, dict), "plan must be an object")
     version = plan.get("schema_version")
@@ -109,7 +116,7 @@ def validate_plan(plan):
     fields = {"schema_version", "cases", "repetitions", "variants", "runtime", "trials"}
     if version == 2:
         fields.add("grader_sha256")
-    optional = {"decision_policy"} if version == 2 else set()
+    optional = {"case_families", "decision_policy"} if version == 2 else set()
     check_fields(plan, "plan", fields, optional)
     if version == 2:
         require(is_digest(plan["grader_sha256"]), "grader_sha256 must be a lowercase SHA-256 digest")
@@ -117,6 +124,8 @@ def validate_plan(plan):
     require(isinstance(plan["cases"], dict) and plan["cases"], "cases must be a nonempty case-to-digest object")
     require(all(is_identifier(case) and is_digest(digest) for case, digest in plan["cases"].items()),
             "cases must map identifiers to lowercase SHA-256 digests")
+    if "case_families" in plan:
+        validate_case_families(plan["case_families"], plan["cases"])
     if "decision_policy" in plan:
         policy = plan["decision_policy"]
         check_fields(policy, "decision_policy", set(DECISION_CRITERIA))
@@ -192,6 +201,32 @@ def summarize_pairs(pairs):
         "both_pass": both_pass,
         "both_fail": both_fail,
     }
+
+
+def pass_rate_difference(effect):
+    return {"numerator": effect.numerator, "denominator": effect.denominator,
+            "percentage_points": float(effect * 100)}
+
+
+def summarize_families(case_families, by_case):
+    cases_by_family = defaultdict(list)
+    for case, family in case_families.items():
+        cases_by_family[family].append(by_case[case])
+
+    families = {}
+    total_effect = Fraction()
+    for family, cases in sorted(cases_by_family.items()):
+        paired = Counter()
+        for case in cases:
+            paired.update(case["paired"])
+        pair_count = sum(case["evaluable_pairs"] for case in cases)
+        effect = Fraction(paired["wins"] - paired["losses"], pair_count)
+        total_effect += effect
+        families[family] = {"case_count": len(cases), "pair_count": pair_count, "paired": dict(paired),
+                            "pass_rate_difference": pass_rate_difference(effect)}
+
+    return {"case_count": len(case_families), "family_count": len(families), "families": families,
+            "equal_family_pass_rate_difference": pass_rate_difference(total_effect / len(families))}
 
 
 def consistency(counts, invalid):
@@ -291,7 +326,7 @@ def compare(plan, observations):
             "paired": summarize_pairs(eligible) if status == "complete" else None,
         }
 
-    return {
+    report = {
         "comparison_status": status,
         "decision_gate": evaluate_decision_gate(plan.get("decision_policy"), status, outcomes, repetitions),
         "plan_sha256": canonical_sha256(plan),
@@ -310,6 +345,9 @@ def compare(plan, observations):
                   + ("Pass and fail outcomes include bound artifact checks. Rubric judgments are declared."
                      if receipt_plan else "Outcome evidence is declared by the recorder.")),
     }
+    if "case_families" in plan:
+        report["family_summary"] = summarize_families(plan["case_families"], by_case) if status == "complete" else None
+    return report
 
 
 def observation_file(path):

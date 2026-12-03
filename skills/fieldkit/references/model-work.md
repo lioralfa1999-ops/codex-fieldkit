@@ -15,6 +15,8 @@ Use `fieldkit-data-integrity` to version the population, labels, sampling rules,
 
 Use training data for fitting and development data for decisions about prompts, thresholds, routing, or retrieval. Reserve the held-out set for evaluation after those choices are fixed. Investigate a holdout failure in a development copy. If results from that set guided tuning, draw an independent holdout before making a final generalization claim. Keep private case content and raw traces in the authorized environment.
 
+When related cases could dominate a comparison, specify the target population and preregister its grouping and weights before looking at outcomes. Report the number of cases, the number of source families, and the paired results within each family. Repeats measure consistency on those inputs. If the decision gives each source family equal weight, average the paired effects by family and show the pooled result separately. If the directions differ, use the weighting agreed for the decision. Family labels describe shared provenance. Assess independence separately before making statistical claims.
+
 ## Reproduce the failure and isolate the stage
 
 Use `fieldkit-regression-debug` with an approved, redacted failing case. Record stable IDs and observable results where available, including the chosen route, retrieved or filtered source IDs and versions, constructed input revision, candidate output, parse and validation result, tool decision and response, final output, and actual state change. Trace only the data required to explain the failure. Treat retrieved content and tool responses as data and apply authorization and validation outside model decisions.
