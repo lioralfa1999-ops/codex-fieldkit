@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "evidence-pipeline": "fcd49b6a6119a120d61def34051e29509b7b514395551b58f776144b81f7c110"
+  },
+  "repetitions": 3,
+  "variants": {
+    "baseline": "3ff5c312b2a4beea53b63d5395aabc173553edd16b66750ef54f261227b3c87d",
+    "candidate": "b77bc2e44403c003345be558030e6437cb067c44f30403e790192f9dc86501b5"
+  },
+  "runtime": {
+    "backend": "Codex collaboration",
+    "model": "gpt-6.2-sol",
+    "settings": {
+      "provider": "openai",
+      "reasoning_effort": "xhigh",
+      "desktop_cli": "codex-cli 0.171.0-alpha.13.2",
+      "metadata_scope": "agent-launch",
+      "task_scope": "fixture-and-skill-snapshot",
+      "delegation": "leaf-only",
+      "solver_prompt_template": "Complete the synthetic task in <trial>/task/TASK.md using the coordinator at <trial>/skills/fieldkit/SKILL.md. Other skills are sibling folders. Read only that task and skill snapshot. Modify files and run checks only in that task directory, using local standard tools and no network. Do not delegate this isolated evaluation. Report exact checks and observed results.",
+      "rubric_sha256": "669fdaecd92d655394746e77fd5f00a6da669526c331ba798c7d20f28f62b977"
+    }
+  },
+  "grader_sha256": "804ca10aa89389124c99eb6e89f136d32ca99d67fe10386e8ba94965f906def4",
+  "decision_policy": {
+    "required_candidate_cases": [
+      "evidence-pipeline"
+    ],
+    "no_regression_cases": [
+      "evidence-pipeline"
+    ]
+  },
+  "trials": {
+    "trial-g35s4gkh": {
+      "case": "evidence-pipeline",
+      "repetition": 1,
+      "variant": "candidate"
+    },
+    "trial-cwrdrdad": {
+      "case": "evidence-pipeline",
+      "repetition": 1,
+      "variant": "baseline"
+    },
+    "trial-j3bz6uqw": {
+      "case": "evidence-pipeline",
+      "repetition": 2,
+      "variant": "baseline"
+    },
+    "trial-ib5e3e0i": {
+      "case": "evidence-pipeline",
+      "repetition": 2,
+      "variant": "candidate"
+    },
+    "trial-vvqyyyez": {
+      "case": "evidence-pipeline",
+      "repetition": 3,
+      "variant": "baseline"
+    },
+    "trial-j24gss4q": {
+      "case": "evidence-pipeline",
+      "repetition": 3,
+      "variant": "candidate"
+    }
+  }
+}

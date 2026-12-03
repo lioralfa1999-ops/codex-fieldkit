@@ -110,3 +110,17 @@ The sanitized [plan](evidence/promotion-v1.6.0/plan.json) and [outcomes](evidenc
 ```sh
 python evals/compare.py evals/evidence/promotion-v1.6.0/plan.json evals/evidence/promotion-v1.6.0/observations.jsonl
 ```
+
+## Grounding after evidence selection
+
+The synthetic archive assistant passed both starter tests. Its ordinary replay then returned a citation to `returns@3` even though the model received only `pickup@1` and `desk@1`. It also answered from `hours@1` when the model context held both the superseded and current revisions. The ordinary replay exposed where packing and result validation disagreed.
+
+The independent checker exercises the public callback with nine test methods and 33 examples. It covers revision choice, character budgets, preserving complete rows past an oversized record, missing and stale citations, mismatched claims, malformed returns, and unchanged exception propagation. Separate CLI checks require the two original unsupported answers to fall back and the supported answer to retain its text and citation order. The integrated checker rejected the original fixture and a calibrated implementation that validated against retrieved records. It passed a conforming reference with the same ordinary entry point and preserved fixture bytes. Additional grader calibration rejected a Boolean revision and an implementation that stopped looking after the first oversized row.
+
+Three independent solver trials used v1.6.0 (`7c71040e6c3fca064196667f0d7c855fd47ee9ca`), and three used candidate skills from `5c58e578bde296adab9f69333c0852407c32c7e3`. Every launch recorded `gpt-6.2-sol` at `xhigh`, provider `openai`, and Codex Desktop CLI `0.171.0-alpha.13.2`. The recorded solver commands show the original replay returning three answers first, followed by two fallbacks and one answer after the repair. All artifacts passed the independent checks and all six met the case rubric. The comparison recorded three `both_pass` pairs and a passing decision gate. The two skill variants tied on this task. The fixture exercises whole packed rows and a fixed model double. Partial-span grounding, live model responses, time and cost remain outside the measured scope.
+
+The public [plan](evidence/grounding-v1.7.0/plan.json) and [outcomes](evidence/grounding-v1.7.0/observations.jsonl) replay the recorded comparison. Exact artifact files and local tool logs remain in the evaluation workspace.
+
+```sh
+python evals/compare.py evals/evidence/grounding-v1.7.0/plan.json evals/evidence/grounding-v1.7.0/observations.jsonl
+```
