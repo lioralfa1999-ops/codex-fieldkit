@@ -124,3 +124,19 @@ The public [plan](evidence/grounding-v1.7.0/plan.json) and [outcomes](evidence/g
 ```sh
 python evals/compare.py evals/evidence/grounding-v1.7.0/plan.json evals/evidence/grounding-v1.7.0/observations.jsonl
 ```
+
+## Paired comparisons with shared source templates
+
+The optional `--case-families` map is captured before the schedule is created and bound to its receipts. An end-to-end CLI calibration used two existing read-only cases with deterministic outcome declarations. It prepared the trials, checked the artifacts, recorded the outcomes, and replayed the family summary. Editing the input map after preparation left that plan intact. A duplicate case key failed before the scheduler created a new study directory.
+
+In an eight-case, sixteen-pair calibration, six related cases supplied twelve pairs. The pooled pass-rate difference was `1/8` (+12.5 percentage points). Giving each of the three declared families equal weight produced `-1/2` (−50 percentage points). The new output preserved the original complete comparison and paired totals. In a separate eight-pair regression, six wins from one family and two losses in the other two families gave a pooled gain of 50 points and the reduced equal-family effect `-1/3`. Missing, blocked, or invalid evidence keeps the family effect unavailable. Opting out reproduces the same JSON as v1.7.0 for all four archived comparisons.
+
+The new support workflow fixture reproduced the sixteen-pair reversal. The dashboard reported 10/16 baseline passes, 12/16 candidate passes, and recommended promotion. After matching the runtime, collapsing a duplicate delivery, and applying the preregistered equal-family policy, the six renewal cases gained 50 points and each singleton family fell 100 points. The fixture's decision is hold. The independent checker accepted the exact artifact and rejected the recommendation based on pooled results. These synthetic outcomes establish the arithmetic and policy behavior for the specified families.
+
+Three independent solver trials used v1.7.0 (`89eb43fb2eae67e9f03636e3a0fe568324b4d37f`) and three used candidate skills from `f961e50fe9be12f84c9e8bdaba209be99b306bdc`. The six solver launches recorded `gpt-6.2-sol` at `xhigh`, provider `openai`, and Codex Desktop CLI `0.171.0-alpha.13.2`. The candidate and baseline each passed all three trials. Their artifacts preserved the same inputs and gave the same policy decision. The solver study measures repeatability on one synthetic evaluation task. The family summary calibration tests the comparator's new arithmetic on a distinct, deterministic dataset. These observations do not estimate independence, significance, elapsed time, cost, or performance on unseen families.
+
+The sanitized [plan](evidence/families-v1.8.0/plan.json) and [outcomes](evidence/families-v1.8.0/observations.jsonl) replay the solver comparison.
+
+```sh
+python evals/compare.py evals/evidence/families-v1.8.0/plan.json evals/evidence/families-v1.8.0/observations.jsonl
+```

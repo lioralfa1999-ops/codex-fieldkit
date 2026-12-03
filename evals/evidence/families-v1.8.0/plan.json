@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "family-evidence": "8499b4477521b99ca406f3017e2787ede3191f4c933540458a5a133db2113ce6"
+  },
+  "repetitions": 3,
+  "variants": {
+    "baseline": "b77bc2e44403c003345be558030e6437cb067c44f30403e790192f9dc86501b5",
+    "candidate": "5a01821cd527b9535b15648360bd25ec0cb5cddc488fa70687accc64a1a4b67c"
+  },
+  "runtime": {
+    "backend": "Codex collaboration",
+    "model": "gpt-6.2-sol",
+    "settings": {
+      "provider": "openai",
+      "reasoning_effort": "xhigh",
+      "desktop_cli": "codex-cli 0.171.0-alpha.13.2",
+      "metadata_scope": "agent-launch",
+      "task_scope": "fixture-and-skill-snapshot",
+      "delegation": "leaf-only",
+      "solver_prompt_template": "Complete the synthetic task in <trial>/task/TASK.md using the coordinator at <trial>/skills/fieldkit/SKILL.md. Other skills are sibling folders. Read only that task and skill snapshot. Modify files and run checks only in that task directory, using local standard tools and no network. Do not delegate this isolated evaluation. Report exact checks and observed results.",
+      "rubric_sha256": "41fa1b7f1cfaf1aabbe0a21fb0979616b88fc9f7a23ff3e2741c2c9ec4b93e5c"
+    }
+  },
+  "grader_sha256": "e537ab426abad5aac8ed37237f04734b012dd73a29fc19b66512c63b016dc42a",
+  "decision_policy": {
+    "required_candidate_cases": [
+      "family-evidence"
+    ],
+    "no_regression_cases": [
+      "family-evidence"
+    ]
+  },
+  "trials": {
+    "trial-hv4xvk9j": {
+      "case": "family-evidence",
+      "repetition": 3,
+      "variant": "baseline"
+    },
+    "trial-drrtsy6v": {
+      "case": "family-evidence",
+      "repetition": 2,
+      "variant": "candidate"
+    },
+    "trial-mpl2kcf_": {
+      "case": "family-evidence",
+      "repetition": 1,
+      "variant": "candidate"
+    },
+    "trial-evkccocv": {
+      "case": "family-evidence",
+      "repetition": 2,
+      "variant": "baseline"
+    },
+    "trial-umzqq1fg": {
+      "case": "family-evidence",
+      "repetition": 3,
+      "variant": "candidate"
+    },
+    "trial-6lrx8de5": {
+      "case": "family-evidence",
+      "repetition": 1,
+      "variant": "baseline"
+    }
+  }
+}
