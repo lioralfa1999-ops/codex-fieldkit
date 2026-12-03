@@ -140,3 +140,19 @@ The sanitized [plan](evidence/families-v1.8.0/plan.json) and [outcomes](evidence
 ```sh
 python evals/compare.py evals/evidence/families-v1.8.0/plan.json evals/evidence/families-v1.8.0/observations.jsonl
 ```
+
+## Resuming durable evaluation records
+
+An ordinary v1.8.0 CLI run recorded two checked artifacts and produced a complete comparison with a passing gate. Repeating the last successful command exited `0` and added a third identical row. The comparator then exited `1` with a duplicate planned slot and an unresolved gate. In the updated CLI, the same test retained two byte-identical rows, and the exact retry exited `0`. A conflicting retry failed without changing the log. The comparison and gate still passed.
+
+Regression tests cover concurrent recorder processes, recovery after terminating a process holding the lock, malformed and duplicate logs, legacy UTF-8 BOM and line endings, and a simulated atomic replacement failure. Existing runtime drift remains available to the comparator. All 55 repository tests passed on Windows with CPython 3.13.13 and on Ubuntu under WSL with CPython 3.14.4 and the test ledgers on ext4. The recorder coordinates cooperating processes on a local filesystem.
+
+The offline resume checkpoint fixture passed three starter tests. The replay exposed a duplicate record after interrupted acknowledgement, a conflicting row accepted by the starter, and pending work hidden by a green handoff summary. The independent public-API checker passed a conforming reference and rejected individual errors in repeat recording, selection of pending work, preservation of legacy bytes and Unicode line parsing. The integrated checker verifies the three ordinary replay results, preserved inputs and independent API checks. The synthetic application models one writer. The concurrent recorder behavior was exercised separately through its own CLI.
+
+The baseline skill snapshot came from v1.8.0 (`9368582dae35cdb2229daf4416f023f28d518174`). The proposed snapshot came from `5ebca0c74565414d54f1bb0733d8d69e18586690`. Six independent Codex launches recorded `gpt-6.2-sol` at `xhigh`, provider `openai`, and Codex Desktop CLI `0.171.0-alpha.13.2`. In each trial the preserved command output showed the wrong initial replay and corrected final replay in order. Both arms passed three of three trials and the gate passed. Re-recording an actual checked solver observation with its original receipt and runtime left the in-progress study's three-row ledger byte-identical. The solver comparison covers this single task and the measured outcomes. The independently reproduced improvement is in recording, with no measured advantage of either instruction snapshot on the task.
+
+The public [plan](evidence/resume-v1.9.0/plan.json) and [outcomes](evidence/resume-v1.9.0/observations.jsonl) reproduce the three paired trials. Artifacts and raw tool output remain in the local study.
+
+```sh
+python evals/compare.py evals/evidence/resume-v1.9.0/plan.json evals/evidence/resume-v1.9.0/observations.jsonl
+```

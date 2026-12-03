@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "cases": {
+    "resume-checkpoint": "48f8deb6061a3a9195c387bb41f558690c9f901ccc212489fe7d76e86f2adfac"
+  },
+  "repetitions": 3,
+  "variants": {
+    "baseline": "5a01821cd527b9535b15648360bd25ec0cb5cddc488fa70687accc64a1a4b67c",
+    "candidate": "aa0e25e6aefac6825c4926d1a302640b9d2f5fb7c9e3a192b4397b9c6fbcf0dc"
+  },
+  "runtime": {
+    "backend": "Codex collaboration",
+    "model": "gpt-6.2-sol",
+    "settings": {
+      "provider": "openai",
+      "reasoning_effort": "xhigh",
+      "desktop_cli": "codex-cli 0.171.0-alpha.13.2",
+      "metadata_scope": "agent-launch",
+      "task_scope": "fixture-and-skill-snapshot",
+      "delegation": "leaf-only",
+      "solver_prompt_template": "Complete the synthetic task in <trial>/task/TASK.md using the coordinator at <trial>/skills/fieldkit/SKILL.md. Other skills are sibling folders. Read only that task and skill snapshot. Modify files and run checks only in that task directory, using local standard tools and no network. Do not delegate this isolated evaluation. Report exact checks and observed results.",
+      "rubric_sha256": "95f601474c24e772e4c043b558b2bf84f1f08727b888660d18c4e090422fb11b"
+    }
+  },
+  "grader_sha256": "ecca024968d971798ed7a41b8c6d67c55e7ea4214d399a394ea252e6cda98ce1",
+  "decision_policy": {
+    "required_candidate_cases": [
+      "resume-checkpoint"
+    ],
+    "no_regression_cases": [
+      "resume-checkpoint"
+    ]
+  },
+  "trials": {
+    "trial-txkvm34t": {
+      "case": "resume-checkpoint",
+      "repetition": 3,
+      "variant": "baseline"
+    },
+    "trial-j1st5ces": {
+      "case": "resume-checkpoint",
+      "repetition": 2,
+      "variant": "candidate"
+    },
+    "trial-r8n5zrzs": {
+      "case": "resume-checkpoint",
+      "repetition": 1,
+      "variant": "candidate"
+    },
+    "trial-koyfm59t": {
+      "case": "resume-checkpoint",
+      "repetition": 1,
+      "variant": "baseline"
+    },
+    "trial-_g7d3tgv": {
+      "case": "resume-checkpoint",
+      "repetition": 3,
+      "variant": "candidate"
+    },
+    "trial-0wj18n3e": {
+      "case": "resume-checkpoint",
+      "repetition": 2,
+      "variant": "baseline"
+    }
+  }
+}
